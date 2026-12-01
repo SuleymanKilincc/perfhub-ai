@@ -78,3 +78,6 @@ build/
 *.tmp
 *.temp
 README.txt
+
+# Harvested rows awaiting review, raw model responses, review decisions
+/harvest/

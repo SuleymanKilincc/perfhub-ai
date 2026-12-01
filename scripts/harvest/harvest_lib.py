@@ -1,0 +1,298 @@
+"""
+Shared pieces of the measurement-harvesting pipeline.
+
+    extract.py   a YouTube URL  -> rows the model read from the video   (harvest/queue/)
+    review.py    a local page   -> a person approves, edits or rejects each row
+    load.py      approved rows  -> the benchmarks table (dry run unless --apply)
+
+The pipeline exists because reading benchmark videos by hand is the project's
+bottleneck. It does not remove the person from the loop, and that is deliberate:
+the one time a model summary was loaded unchecked (batch 20), it returned a
+chart with two cards missing, one listed twice, and a 1%-low ratio that was too
+regular to be measured. Every number was plausible. Plausibility is what a
+hallucination looks like, so no check that asks "is this close to what we
+expect" can catch it — see `annotate` for why the engine is used to *rank* rows
+and never to accept or reject them.
+
+No third-party packages: the Gemini REST endpoint and the standard library are
+enough, and the tool should not need installing.
+"""
+import difflib
+import json
+import os
+import re
+import sqlite3
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(ROOT)
+
+DATA = os.path.join(ROOT, "harvest")          # gitignored: queue, raw responses, decisions
+QUEUE = os.path.join(DATA, "queue")
+DECISIONS = os.path.join(DATA, "decisions.jsonl")
+
+# --- what the model is asked for ---------------------------------------------------
+
+_STR = {"type": "string", "nullable": True}
+_NUM = {"type": "number", "nullable": True}
+
+ROW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "game": _STR,
+        "gpu": _STR,
+        "cpu": _STR,
+        "ram_gb": _NUM,
+        "resolution": _STR,
+        "preset": _STR,
+        "upscaling": _STR,
+        "frame_gen": _STR,
+        "ray_tracing": {"type": "boolean", "nullable": True},
+        "avg_fps": _NUM,
+        "low_1pct_fps": _NUM,
+        "fps_source": {"type": "string", "enum": ["caption", "overlay_average", "chart", "other"]},
+        "vram_gb": _NUM,
+        "scene": {"type": "string", "enum": ["benchmark_loop", "free_gameplay", "unknown"]},
+        "timestamp": {"type": "string", "description": "mm:ss where the FPS number is on screen"},
+        "caption_text": {"type": "string", "description": "the settings caption, verbatim"},
+        "evidence": {"type": "string", "description": "what exactly was on screen"},
+    },
+    "required": ["game", "gpu", "avg_fps", "timestamp", "evidence"],
+}
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "rows": {"type": "array", "items": ROW_SCHEMA},
+        "unreadable": {"type": "array", "items": {"type": "string"},
+                       "description": "things that look like data but could not be read"},
+    },
+    "required": ["rows"],
+}
+
+PROMPT = """You are transcribing benchmark results from a video. Transcribe, do not estimate.
+
+One row per game x resolution x graphics card x settings preset x upscaler x ray-tracing x
+frame-generation combination. In a side-by-side comparison, one row per card.
+
+Rules, each of which exists because of a real failure:
+- `timestamp` is the mm:ss at which the FPS number is visible on screen. A row with no
+  timestamp you can point to is a row you invented; leave it out.
+- If a value is not written on screen or on a chart, return null for it. Never estimate,
+  interpolate, or fill in a pattern. A missing value is worth more than a plausible one.
+- `fps_source`: if the video shows both a large caption average and an overlay's running
+  average, use the caption and say so. They can disagree by 10+ fps in the same frame.
+- `caption_text` is the settings caption copied exactly as shown. `preset` is the preset
+  NAME as written ("Ultra", "Overkill", "Epic"), not your reading of it.
+- For bar charts: only rows whose label AND number you can read. If a label is hidden
+  behind the player controls, put it in `unreadable`. Never list a card twice.
+- `scene`: benchmark_loop only if the video says it is the game's built-in benchmark.
+  Otherwise free_gameplay.
+- `evidence`: one sentence on what was on screen, so a person can check the row in seconds.
+"""
+
+
+def video_id(url):
+    m = re.search(r"(?:v=|youtu\.be/|/embed/|/shorts/)([A-Za-z0-9_-]{11})", url)
+    return m.group(1) if m else re.sub(r"\W+", "_", url)[:40]
+
+
+def parse_timestamp(ts):
+    """'12:38' -> 758, '1:02:03' -> 3723, anything else -> None."""
+    parts = re.findall(r"\d+", ts or "")
+    if not 1 <= len(parts) <= 3 or not re.fullmatch(r"[\d:\s.]+", ts or ""):
+        return None
+    secs = 0
+    for p in parts:
+        secs = secs * 60 + int(p)
+    return secs
+
+
+# --- turning what a person would write into what the catalogue says -----------------
+
+_PRESET = {
+    "very low": "Very Low", "lowest": "Very Low", "low": "Low", "medium": "Medium",
+    "med": "Medium", "high": "High", "ultra": "Ultra", "very high": "Ultra",
+    "ultra high": "Ultra", "max": None, "maxed": None, "extreme": "Extreme",
+    "overkill": "Extreme", "psycho": None, "epic": None, "custom": None,
+}
+_RES = [(r"3840|2160|\b4\s*k\b|uhd", "4k"), (r"2560|1440|\bqhd\b|\b2\s*k\b", "1440p"),
+        (r"1920|1080|\bfhd\b", "1080p"), (r"7680|4320|\b8\s*k\b", "8k")]
+
+
+def norm_resolution(s):
+    s = (s or "").lower()
+    for pat, out in _RES:
+        if re.search(pat, s):
+            return out
+    return None
+
+
+def norm_preset(s):
+    return _PRESET.get(re.sub(r"\s+", " ", (s or "").strip().lower()))
+
+
+def norm_upscaling(s):
+    s = (s or "").lower()
+    if not s.strip() or re.search(r"\b(native|off|none|taa|no upscal)", s):
+        return "Native"
+    if "dlaa" in s:
+        return "DLAA"
+    tech = "DLSS" if "dlss" in s else "FSR" if "fsr" in s else "XeSS" if "xess" in s else None
+    if not tech:
+        return None
+    for key, name in (("ultra performance", "Ultra Performance"), ("performance", "Performance"),
+                      ("balanced", "Balanced"), ("quality", "Quality")):
+        if key in s:
+            return f"{tech} {name}"
+    return None
+
+
+def norm_frame_gen(s):
+    s = (s or "").lower()
+    if not s.strip() or re.search(r"\b(off|none|no)\b", s):
+        return "Kapalı"
+    m = re.search(r"([234])\s*x", s)
+    return f"{m.group(1)}x" if m else None
+
+
+class Catalogue:
+    def __init__(self):
+        from core import db_manager
+        self.games = {g["name"]: dict(g) for g in db_manager.get_all_games()}
+        self.cpus = {c["name"]: dict(c) for c in db_manager.get_all_cpus()}
+        self.gpus = {g["name"]: dict(g) for g in db_manager.get_all_gpus()}
+
+    @staticmethod
+    def _key(s):
+        s = (s or "").lower().strip()
+        # Strip every leading vendor/brand word ("Intel Core i9-13900K" and
+        # "i9-13900K" are the same part), not just the first one.
+        while True:
+            t = re.sub(r"^(nvidia|geforce|amd|radeon|intel|core|ryzen)\s+", "", s)
+            if t == s:
+                break
+            s = t
+        return re.sub(r"[^a-z0-9]", "", s)
+
+    def match(self, name, table):
+        """(catalogue name | None, why-not). Ambiguity is refused, never guessed."""
+        if not name:
+            return None, "missing"
+        k = self._key(name)
+        hits = [n for n in table if self._key(n) == k]
+        if len(hits) == 1:
+            return hits[0], None
+        if not hits:
+            # "RTX 4060 Ti" against a catalogue that holds the 8 and 16 GB variants.
+            variants = [n for n in table if self._key(n).startswith(k) and
+                        re.fullmatch(r"\d+gb", self._key(n)[len(k):] or "x")]
+            if len(variants) > 1:
+                return None, f"ambiguous memory variant: {', '.join(variants)}"
+            close = difflib.get_close_matches(k, [self._key(n) for n in table], 1, 0.93)
+            if close:
+                return [n for n in table if self._key(n) == close[0]][0], None
+            return None, "not in catalogue"
+        return None, f"ambiguous: {', '.join(hits)}"
+
+
+def resolve(row, cat):
+    """Map one model row onto catalogue vocabulary. `problems` lists what could not be."""
+    problems = []
+    out = {"game": None, "gpu": None, "cpu": None}
+    for field, table in (("game", cat.games), ("gpu", cat.gpus), ("cpu", cat.cpus)):
+        got, why = cat.match(row.get(field), table)
+        out[field] = got
+        if why and not (field == "cpu" and why == "missing"):
+            problems.append(f"{field} '{row.get(field)}': {why}")
+    out["resolution"] = norm_resolution(row.get("resolution"))
+    out["settings"] = norm_preset(row.get("preset"))
+    out["upscaling"] = norm_upscaling(row.get("upscaling"))
+    out["frame_gen"] = norm_frame_gen(row.get("frame_gen"))
+    for k, label in (("resolution", "resolution"), ("settings", "preset"),
+                     ("upscaling", "upscaling"), ("frame_gen", "frame generation")):
+        if out[k] is None:
+            problems.append(f"{label} '{row.get(label if k != 'settings' else 'preset')}' "
+                            "not understood")
+    out["ram_gb"] = row.get("ram_gb")
+    if out["ram_gb"] is None:
+        problems.append("RAM not stated")
+    out["ray_tracing"] = row.get("ray_tracing")
+    if out["ray_tracing"] is None:
+        problems.append("ray tracing not stated")
+
+    avg, low = row.get("avg_fps"), row.get("low_1pct_fps")
+    if not isinstance(avg, (int, float)) or avg <= 0:
+        problems.append("no average FPS")
+    if isinstance(low, (int, float)) and isinstance(avg, (int, float)) and low > avg:
+        problems.append("1% low above the average")
+    if parse_timestamp(row.get("timestamp")) is None:
+        problems.append("no usable timestamp")
+    if not (row.get("evidence") or "").strip():
+        problems.append("no evidence given")
+    return out, problems
+
+
+def annotate(resolved, row, cat):
+    """What the current engine says for this row, and how far apart that is.
+
+    This ranks rows; it must never accept or reject one. The reasoning is in the
+    numbers the project already holds: the engine is 6.7% out on what it was fitted
+    on and 30% out on free gameplay, and the rows worth the most are exactly the
+    ones it gets wrong (a DLSS row on a mid-range card read 52% fast, which is how
+    the upscaler-cost defect was found). A gate that auto-approved rows within 40%
+    of the engine would pull the data toward the model and wave through every
+    plausible fabrication; one that auto-rejected rows beyond 40% would throw away
+    the discoveries. So the gap decides the *order* a person reads in, not the
+    verdict.
+    """
+    if not (resolved["game"] and resolved["gpu"] and resolved["resolution"]
+            and resolved["settings"] and resolved["upscaling"] and resolved["frame_gen"]
+            and isinstance(row.get("avg_fps"), (int, float)) and row["avg_fps"] > 0):
+        return None
+    from core import scoring_engine as se
+    cpu = cat.cpus.get(resolved["cpu"]) or cat.cpus.get("AMD Ryzen 7 9800X3D")
+    pred = se.estimate_fps(
+        cpu, cat.gpus[resolved["gpu"]], cat.games[resolved["game"]], resolved["resolution"],
+        resolved["settings"], resolved["upscaling"], resolved["frame_gen"],
+        int(resolved["ram_gb"] or 32), ray_tracing=bool(resolved["ray_tracing"]))
+    gap = (pred - row["avg_fps"]) / row["avg_fps"] * 100
+    return {"engine_fps": round(pred), "gap_pct": round(gap, 1),
+            "cpu_assumed": resolved["cpu"] is None}
+
+
+def load_queue():
+    rows = []
+    if not os.path.isdir(QUEUE):
+        return rows
+    for fn in sorted(os.listdir(QUEUE)):
+        if not fn.endswith(".json"):
+            continue
+        with open(os.path.join(QUEUE, fn), encoding="utf-8") as f:
+            doc = json.load(f)
+        for i, r in enumerate(doc["rows"]):
+            rows.append({"id": f"{doc['video_id']}:{i}", "video_id": doc["video_id"],
+                         "url": doc["url"], "row": r})
+    return rows
+
+
+def load_decisions():
+    """Latest decision per row id; the log itself is append-only."""
+    out = {}
+    if os.path.exists(DECISIONS):
+        with open(DECISIONS, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    d = json.loads(line)
+                    out[d["id"]] = d
+    return out
+
+
+def existing_keys():
+    """Configurations already in the table, so a re-harvested video adds nothing."""
+    from core import db_manager
+    conn = db_manager.get_connection()
+    keys = {(r[0], r[1], r[2], r[3], r[4], r[5], r[6], int(r[7] or 0)) for r in conn.execute(
+        "SELECT game, cpu, gpu, resolution, settings, upscaling, frame_gen, ray_tracing"
+        " FROM benchmarks")}
+    conn.close()
+    return keys
