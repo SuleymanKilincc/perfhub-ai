@@ -4,7 +4,7 @@ Ask Gemini to transcribe the benchmark results in a YouTube video.
     set GEMINI_API_KEY=...            (an environment variable; never a file in the repo)
     python scripts/harvest/extract.py <youtube-url> [more urls]
         [--description "system specs copied from the video description"]
-        [--model gemini-2.5-flash]
+        [--model gemini-3.7-flash]   (falls back to the next model if one is busy)
 
 Writes harvest/queue/<video id>.json: the rows, whatever the model declared
 unreadable, and the raw response, which is kept so a bad row can be traced.
@@ -25,16 +25,45 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harvest_lib as lib
 
+# A busy or retired model is the service's problem, not the request's: try the next one
+# quickly instead of waiting on the first. Order is the one tried; --model goes first.
+FALLBACKS = ["gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.5-flash",
+             "gemini-3.8-flash"]
+TRIES_PER_MODEL = 2
+PAUSE_S = 5
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
 def call_gemini(url, description, model, key):
+    """Returns (response, model that answered)."""
+    models = [model] + [m for m in FALLBACKS if m != model]
+    for m in models:
+        for attempt in range(1, TRIES_PER_MODEL + 1):
+            try:
+                return _call_one(url, description, m, key), m
+            except urllib.error.HTTPError as e:
+                if e.code not in (404, 429, 503):
+                    # The body names the problem (quota, unsupported video, bad request);
+                    # the key is in a header and is never echoed.
+                    sys.exit(f"  Gemini returned HTTP {e.code}: "
+                             f"{e.read().decode('utf-8', 'replace')[:600]}")
+                print(f"  {m}: HTTP {e.code}"
+                      + (" (not available)" if e.code == 404 else ""), flush=True)
+                if e.code == 404:
+                    break
+                if attempt < TRIES_PER_MODEL:
+                    time.sleep(PAUSE_S)
+    sys.exit("  every model was unavailable; try again in a few minutes")
+
+
+def _call_one(url, description, model, key):
     prompt = lib.PROMPT
     if description:
         prompt += ("\nThe video description gives the test system. Use it to attribute each "
@@ -48,20 +77,15 @@ def call_gemini(url, description, model, key):
     req = urllib.request.Request(
         ENDPOINT.format(model=model), data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    try:
-        with urllib.request.urlopen(req, timeout=600) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as e:
-        # The body names the problem (quota, unsupported video, bad model); the key is
-        # in a header and is never echoed.
-        sys.exit(f"  Gemini returned HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:600]}")
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        return json.load(resp)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("urls", nargs="+")
     ap.add_argument("--description", default="")
-    ap.add_argument("--model", default="gemini-2.5-flash")
+    ap.add_argument("--model", default=FALLBACKS[0])
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -74,7 +98,7 @@ def main():
     for url in args.urls:
         vid = lib.video_id(url)
         print(f"  {vid}: asking {args.model} ...")
-        raw = call_gemini(url, args.description, args.model, key)
+        raw, used = call_gemini(url, args.description, args.model, key)
         try:
             text = raw["candidates"][0]["content"]["parts"][0]["text"]
             doc = json.loads(text)
@@ -85,7 +109,7 @@ def main():
         # A row with no timestamp is a row the model cannot point to. Drop it here and
         # say so rather than hand a person something unverifiable.
         kept = [r for r in rows if lib.parse_timestamp(r.get("timestamp")) is not None]
-        out = {"video_id": vid, "url": url, "model": args.model, "rows": kept,
+        out = {"video_id": vid, "url": url, "model": used, "rows": kept,
                "unreadable": doc.get("unreadable", []), "dropped_no_timestamp": len(rows) - len(kept)}
         with open(os.path.join(lib.QUEUE, f"{vid}.json"), "w", encoding="utf-8") as f:
             json.dump(out, f, indent=1, ensure_ascii=False)

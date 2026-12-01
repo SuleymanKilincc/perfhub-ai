@@ -75,6 +75,11 @@ One row per game x resolution x graphics card x settings preset x upscaler x ray
 frame-generation combination. In a side-by-side comparison, one row per card.
 
 Rules, each of which exists because of a real failure:
+- `gpu` is the card's full name INCLUDING its memory size whenever the same chip is sold in
+  more than one size ("RTX 5060 Ti 8GB", "RTX 5060 Ti 16GB", "RTX 4060 Ti 16GB"). Many videos
+  are exactly an 8 GB against 16 GB comparison: the size is on the label, the overlay or the
+  title, and a row that only says "RTX 5060 Ti" cannot be used. If the screen does not say
+  which card is which, put the rows in `unreadable` instead of guessing.
 - `timestamp` is the mm:ss at which the FPS number is visible on screen. A row with no
   timestamp you can point to is a row you invented; leave it out.
 - If a value is not written on screen or on a chart, return null for it. Never estimate,
@@ -132,11 +137,16 @@ def norm_preset(s):
 
 
 def norm_upscaling(s):
+    """An empty value is "not stated", never "Native": reading silence as an answer is
+    how a DLAA row (caption: "EXTREME PRESET, DLAA", field left null by the model) became
+    a Native one. Native has to be said, by the field or by the caption."""
     s = (s or "").lower()
-    if not s.strip() or re.search(r"\b(native|off|none|taa|no upscal)", s):
-        return "Native"
-    if "dlaa" in s:
+    if not s.strip():
+        return None
+    if "dlaa" in s:   # "DLAA NATIVE" is DLAA: native resolution, with the AA pass
         return "DLAA"
+    if re.search(r"\b(native|off|none|taa|no upscal)", s):
+        return "Native"
     tech = "DLSS" if "dlss" in s else "FSR" if "fsr" in s else "XeSS" if "xess" in s else None
     if not tech:
         return None
@@ -145,6 +155,13 @@ def norm_upscaling(s):
         if key in s:
             return f"{tech} {name}"
     return None
+
+
+def _caption_upscaler(caption):
+    """The upscaler words in a settings caption, or '' when it names none."""
+    m = re.search(r"dlaa|(?:dlss|fsr|xess)[\w .]*?(?:ultra performance|performance|balanced|"
+                  r"quality)|\bnative\b", (caption or "").lower())
+    return m.group(0) if m else ""
 
 
 def norm_frame_gen(s):
@@ -206,7 +223,9 @@ def resolve(row, cat):
             problems.append(f"{field} '{row.get(field)}': {why}")
     out["resolution"] = norm_resolution(row.get("resolution"))
     out["settings"] = norm_preset(row.get("preset"))
-    out["upscaling"] = norm_upscaling(row.get("upscaling"))
+    # The field first; if the model left it empty, what the on-screen caption says.
+    out["upscaling"] = (norm_upscaling(row.get("upscaling"))
+                        or norm_upscaling(_caption_upscaler(row.get("caption_text"))))
     out["frame_gen"] = norm_frame_gen(row.get("frame_gen"))
     for k, label in (("resolution", "resolution"), ("settings", "preset"),
                      ("upscaling", "upscaling"), ("frame_gen", "frame generation")):
