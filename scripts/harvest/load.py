@@ -55,8 +55,18 @@ def main(apply_changes):
             dup += 1
             continue
         have.add(key)
-        scene = "benchmark" if row.get("scene") == "benchmark_loop" else "gameplay"
-        low = row.get("low_1pct_fps") if row.get("fps_source") in ("caption", "chart") else None
+        # `benchmark` rows are fitted, so they enter the fits; that must be a person's
+        # decision (override scene=benchmark), never the model's claim. A model said
+        # "benchmark_loop" for six rows of a free-gameplay video, and the review page did
+        # not make it obvious. Default: gameplay, which every fit leaves out.
+        scene = ("benchmark" if (dec.get("override") or {}).get("scene") == "benchmark"
+                 else "gameplay")
+        # A 1% low is kept only for a benchmark run whose own caption or chart states it.
+        # In free gameplay the only low on screen is the overlay's running figure at one
+        # instant of the clip (batch 22's rule), whatever the average's source was.
+        low = (row.get("low_1pct_fps")
+               if scene == "benchmark" and row.get("fps_source") in ("caption", "chart")
+               else None)
         added += 1
         print(f"  {'add ' if apply_changes else 'would add'} {res['game'][:26]:26s} "
               f"{res['gpu'][-22:]:22s} {res['resolution']:5s} {res['settings']:8s} "

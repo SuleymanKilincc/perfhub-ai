@@ -1,7 +1,7 @@
 # PerfHub
 
 Frame-rate estimates for a CPU, GPU and RAM combination across <!--v:games-->176<!--/v--> PC games,
-computed in the browser and checked against <!--v:measurements-->738<!--/v--> recorded benchmark results.
+computed in the browser and checked against <!--v:measurements-->759<!--/v--> recorded benchmark results.
 
 [![Checks](https://github.com/SuleymanKilincc/perfhub-ai/actions/workflows/checks.yml/badge.svg)](https://github.com/SuleymanKilincc/perfhub-ai/actions/workflows/checks.yml)
 [![Live site](https://img.shields.io/badge/live-perfhub.suleymankilinc.com-2ea44f)](https://perfhub.suleymankilinc.com)
@@ -41,8 +41,8 @@ Every figure on this page is regenerated from the recorded data by
 
 | Set | Rows | Mean error | Bias |
 |---|---|---|---|
-| Fitted benchmark runs | <!--v:fitted_n-->585<!--/v--> | **<!--v:fitted_err-->6.7<!--/v-->%** | <!--v:fitted_bias-->-0.7<!--/v-->% |
-| Held out: free gameplay | <!--v:gameplay_n-->129<!--/v--> | <!--v:gameplay_err-->29.1<!--/v-->% | <!--v:gameplay_bias-->+8.5<!--/v-->% |
+| Fitted benchmark runs | <!--v:fitted_n-->585<!--/v--> | **<!--v:fitted_err-->6.7<!--/v-->%** | <!--v:fitted_bias-->-0.4<!--/v-->% |
+| Held out: free gameplay | <!--v:gameplay_n-->150<!--/v--> | <!--v:gameplay_err-->28.7<!--/v-->% | <!--v:gameplay_bias-->+10.6<!--/v-->% |
 | Held out: card ran out of VRAM (memory-model test) | <!--v:vram_n-->12<!--/v--> | <!--v:vram_err-->21.2<!--/v-->% | <!--v:vram_bias-->+21.0<!--/v-->% |
 | Held out: optional HD texture packs (not modelled) | <!--v:texture_n-->8<!--/v--> | <!--v:texture_err-->33.1<!--/v-->% | <!--v:texture_bias-->+3.3<!--/v-->% |
 | Held out: DLSS Ray Reconstruction (not modelled) | <!--v:rr_n-->4<!--/v--> | <!--v:rr_err-->18.2<!--/v-->% | <!--v:rr_bias-->-9.2<!--/v-->% |
@@ -120,16 +120,16 @@ compressed; the CPU scores ranked all-core throughput and were rebuilt as a
 - <!--v:derived_games-->148<!--/v--> of <!--v:games-->176<!--/v--> games are estimates, as above.
 - <!--v:cpu_only_games-->5<!--/v--> of the <!--v:fitted_games-->28<!--/v--> fitted games have only processor-limited measurements, so
   their graphics cost has never been tested; the interface flags this.
-- The measurements are overwhelmingly NVIDIA: <!--v:nvidia_rows-->683<!--/v--> of <!--v:measurements-->738<!--/v--> rows, across
+- The measurements are overwhelmingly NVIDIA: <!--v:nvidia_rows-->704<!--/v--> of <!--v:measurements-->759<!--/v--> rows, across
   <!--v:nvidia_cards-->25<!--/v--> cards. <!--v:amd_cards-->17<!--/v--> Radeon cards have <!--v:amd_rows-->49<!--/v--> rows between them, mostly one game, and
   Intel Arc has <!--v:intel_rows-->6<!--/v--> rows on <!--v:intel_cards-->2<!--/v--> cards. There are <!--v:laptop_rows-->0<!--/v--> laptop measurements.
-- Memory is the weakest part of the model. Across <!--v:mem_pairs-->32<!--/v--> pairs of the same chip at 8 and
+- Memory is the weakest part of the model. Across <!--v:mem_pairs-->39<!--/v--> pairs of the same chip at 8 and
   16 GB, in <!--v:mem_games-->18<!--/v--> games, the measured 8 GB / 16 GB frame-rate ratio runs from
-  <!--v:mem_measured_min-->0.40<!--/v--> to <!--v:mem_measured_max-->1.02<!--/v--> and the engine's from <!--v:mem_engine_min-->0.80<!--/v--> to <!--v:mem_engine_max-->0.97<!--/v-->: it knows an 8 GB card
+  <!--v:mem_measured_min-->0.40<!--/v--> to <!--v:mem_measured_max-->1.02<!--/v--> and the engine's from <!--v:mem_engine_min-->0.80<!--/v--> to <!--v:mem_engine_max-->1.00<!--/v-->: it knows an 8 GB card
   is at risk but not which games collapse. Where a card did run out of memory
   the engine read <!--v:vram_bias-->+21.0<!--/v-->% fast.
 - Upscaling is the least-measured major feature: <!--v:upscaled_fitted_n-->16<!--/v--> benchmark rows have a DLSS or FSR
-  mode on. The <!--v:upscaled_heldout_n-->59<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+13.5<!--/v-->% fast on
+  mode on. The <!--v:upscaled_heldout_n-->62<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+13.6<!--/v-->% fast on
   average, which is why the upscaler's own cost is modelled per card.
 - Pre-2019 GPU architectures are unvalidated, and the interface says so.
 - Not modelled: MSAA, optional high-resolution texture packs, DLSS Ray
@@ -160,7 +160,7 @@ resolutions — see [Contributing](#contributing).
 PerfHub is built by two contributors, and the split is deliberate.
 
 **Süleyman Kılınç** — product direction and the measurement programme. That
-means sourcing the <!--v:measurements-->738<!--/v--> benchmark results from published reviews and benchmark
+means sourcing the <!--v:measurements-->759<!--/v--> benchmark results from published reviews and benchmark
 videos, supplying and checking them, deciding what to measure next, and using
 the site against real hardware. Several defects in the log were found that
 way: an inflated VRAM figure for Red Dead Redemption 2 traced to MSAA, upscaling

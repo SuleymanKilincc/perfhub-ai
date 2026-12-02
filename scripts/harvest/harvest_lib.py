@@ -206,7 +206,10 @@ class Catalogue:
             if len(variants) > 1:
                 return None, f"ambiguous memory variant: {', '.join(variants)}"
             close = difflib.get_close_matches(k, [self._key(n) for n in table], 1, 0.93)
-            if close:
+            # A near match that differs in a digit is a different title, not a typo:
+            # "Black Ops 7" is 0.96 similar to "Black Ops 6", and "Path of Exile" to
+            # "Path of Exile 2". Refuse; a person names the intended game explicitly.
+            if close and re.sub(r"\D", "", close[0]) == re.sub(r"\D", "", k):
                 return [n for n in table if self._key(n) == close[0]][0], None
             return None, "not in catalogue"
         return None, f"ambiguous: {', '.join(hits)}"

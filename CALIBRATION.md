@@ -10,9 +10,9 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 738 (585 fitted, 153 held out) |
-| Mean absolute error | **6.7%** fitted, **29.1%** gameplay, **33.1%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.7% fitted, +8.5% gameplay, +21.0% out-of-VRAM |
+| Measurements in `benchmarks` table | 759 (585 fitted, 174 held out) |
+| Mean absolute error | **6.7%** fitted, **28.7%** gameplay, **33.1%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.4% fitted, +10.6% gameplay, +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |

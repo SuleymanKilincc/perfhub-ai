@@ -103,17 +103,30 @@ function show(){const x=rows[i];
    <tr><td>engine<td>${gap}</table>
    ${x.problems.length?`<p class=bad>Cannot be loaded as is:<br>${x.problems.map(esc).join('<br>')}</p>`:'<p class=good>Maps cleanly onto the catalogue.</p>'}
    ${d?`<p class=small>Decided: <b>${esc(d.decision)}</b></p>`:''}
-   <button class=ok onclick="decide('approve')">Approve (A)</button><button class=no onclick="decide('reject')">Reject (R)</button><button class=sk onclick="move(1)">Skip (S)</button>`}
+   <button class=ok onclick="decide('approve')">Approve (A)</button><button class=no onclick="decide('reject')">Reject (R)</button><button class=sk onclick="skip()">Skip (S)</button>`}
 function play(){const x=rows[i];
   $('vid').innerHTML=`<iframe allow="autoplay;encrypted-media;fullscreen" src="https://www.youtube.com/embed/${x.video_id}?start=${x.start}&autoplay=1&rel=0"></iframe>`}
+const skipped=new Set();
 async function decide(kind){const x=rows[i];
   const n=v=>v===''?null:Number(v);
   await fetch('/api/decide',{method:'POST',body:JSON.stringify({id:x.id,decision:kind,
     override:{avg_fps:n($('avg').value),low_1pct_fps:n($('low').value)}})});
-  x.decision={decision:kind};move(1)}
+  x.decision={decision:kind};skipped.delete(x.id);next()}
+function skip(){skipped.add(rows[i].id);next()}
+// The next row nobody has decided on or skipped; when none is left, say so.
+function next(){for(let k=1;k<=rows.length;k++){const j=(i+k)%rows.length;
+    if(!rows[j].decision&&!skipped.has(rows[j].id)){i=j;return show()}}
+  done()}
+function done(){const c=k=>rows.filter(r=>r.decision&&r.decision.decision===k).length;
+  const left=rows.filter(r=>!r.decision).length;
+  $('vid').innerHTML='';$('ev').innerHTML='';$('pos').textContent=' done';
+  $('side').innerHTML=`<h2>Nothing left to decide</h2>
+   <p>${c('approve')} approved · ${c('reject')} rejected · ${left} skipped (not loaded)</p>
+   ${left?'<button class=sk onclick="skipped.clear();i=-1;next()">Go through the skipped rows</button>':''}
+   <p class=small>Close this tab and press Ctrl+C in the terminal, then tell Claude it is finished.</p>`}
 function move(d){i=Math.min(rows.length-1,Math.max(0,i+d));show()}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
-  ({a:()=>decide('approve'),r:()=>decide('reject'),s:()=>move(1),ArrowRight:()=>move(1),ArrowLeft:()=>move(-1)})[e.key]?.()});
+  ({a:()=>decide('approve'),r:()=>decide('reject'),s:skip,ArrowRight:()=>move(1),ArrowLeft:()=>move(-1)})[e.key]?.()});
 load()
 </script>"""
 
