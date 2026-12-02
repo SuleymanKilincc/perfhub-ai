@@ -26,8 +26,10 @@ mixed with the chart-read lows of batch 20-21.
   - Ray tracing is read from the caption when it names it (Cyberpunk and
     Monster Hunter Wilds say off). Where the caption is silent — Forza Horizon
     6, Resident Evil Requiem, Black Myth: Wukong — it is taken as off.
-  - Kingdom Come: Deliverance 2 has no caption showing its name (the screenshot
-    had the player controls hidden); it was identified from the scene.
+  - One clip (42 / 50 / 51 fps) was first loaded as Kingdom Come: Deliverance 2,
+    identified from the scene because the caption was hidden. It is Crimson
+    Desert (video chapter and caption, 4:36); the rows were removed, see
+    CALIBRATION.md mistake 17. Crimson Desert is not in the catalogue.
   - "Very High" (Black Myth: Wukong, Counter-Strike 2) is loaded as Ultra, and
     Black Myth's "DLSS 75 (Quality)" as DLSS Quality.
 
@@ -60,7 +62,6 @@ G16 = "NVIDIA GeForce RTX 5060 Ti 16GB"
 CLIPS = {
     "Forza Horizon 6":          ("Extreme", "DLAA",         0, "2:27",  (45, 52, 72)),
     "Resident Evil Requiem":    ("Ultra",   "DLAA",         0, "3:44",  (37, 65, 77)),
-    "Kingdom Come: Deliverance 2": ("Ultra", "DLAA",        0, "n/a",   (42, 50, 51)),
     "Path of Exile 2":          ("High",    "DLAA",         0, "6:13",  (61, 73, 74)),
     "Black Myth: Wukong":       ("Ultra",   "DLSS Quality", 0, "7:33",  (50, 58, 57)),
     "Battlefield 6":            ("Ultra",   "DLAA",         0, "10:04", (47, 56, 65)),

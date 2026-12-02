@@ -10,9 +10,9 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 741 (585 fitted, 156 held out) |
-| Mean absolute error | **6.7%** fitted, **29.8%** gameplay, **33.1%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.7% fitted, +9.6% gameplay, +21.0% out-of-VRAM |
+| Measurements in `benchmarks` table | 738 (585 fitted, 153 held out) |
+| Mean absolute error | **6.7%** fitted, **29.1%** gameplay, **33.1%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.7% fitted, +8.5% gameplay, +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |
@@ -881,6 +881,16 @@ wrong is worth more than a list of what works.
    closed mistake 14 had passed, because it checked pairs against the labels
    and the labels were what was wrong. No measured row paired parts across
    the corrected line.
+
+17. **A game identified from the scene, not from a name.** Batch 22 loaded one
+   clip as Kingdom Come: Deliverance 2 because the caption was hidden and the
+   scenery looked right. The first extraction run over the same video read the
+   same three numbers (42 / 50 / 51 fps) as Crimson Desert, at the point where
+   the video's chapter list puts it; the frame, once checked, shows the chapter
+   name and the caption. The rows were gameplay, so no fit saw them and nothing
+   moved, but the 5060 Ti pair count lost one game. The rule is the one already
+   written for the engine's own outputs: a label that was inferred is a guess,
+   and a guess is a reason to leave the row out until something names it.
 
 ## Closed
 
