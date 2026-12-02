@@ -31,18 +31,29 @@ _lock = threading.Lock()
 _cat = None
 
 
-def rows_payload():
+def rows_payload(show_all=False):
+    """By default only rows that could actually be loaded and are not already in the
+    table: what a person's minutes should go to. `?all=1` shows the rest, with reasons."""
     global _cat
     _cat = _cat or lib.Catalogue()
     decisions = lib.load_decisions()
-    out = []
+    have = lib.existing_keys()
+    out, hidden = [], 0
     for item in lib.load_queue():
         r = item["row"]
         resolved, problems = lib.resolve(r, _cat)
+        ok = lib.loadable(resolved, problems)
+        dup = ok and lib.row_key(resolved) in have
+        if not show_all and (not ok or dup) and item["id"] not in decisions:
+            hidden += 1
+            continue
         note = lib.annotate(resolved, r, _cat)
         out.append({**item, "resolved": resolved, "problems": problems, "engine": note,
                     "start": lib.parse_timestamp(r.get("timestamp")),
+                    "in_table": dup, "hidden_count": hidden,
                     "decision": decisions.get(item["id"])})
+    for x in out:
+        x["hidden_count"] = hidden
     # Undecided first, then by the size of the engine's disagreement.
     out.sort(key=lambda x: (x["decision"] is not None,
                             -abs(x["engine"]["gap_pct"]) if x["engine"] else 0))
@@ -67,11 +78,12 @@ button{font:inherit;padding:8px 18px;margin:8px 8px 0 0;border:0;border-radius:4
 <script>
 let rows=[],i=0;
 const $=id=>document.getElementById(id), esc=s=>String(s??'—').replace(/[&<]/g,c=>({'&':'&amp;','<':'&lt;'}[c]));
-async function load(){rows=await (await fetch('/api/rows')).json();
+const showAll=location.search.includes('all=1');
+async function load(){rows=await (await fetch('/api/rows'+(showAll?'?all=1':''))).json();
   i=Math.max(0,rows.findIndex(r=>!r.decision));show()}
 function show(){const x=rows[i];
   if(!x){$('side').innerHTML='<p>No rows. Run extract.py first.</p>';return}
-  $('pos').textContent=` ${i+1}/${rows.length} · ${rows.filter(r=>r.decision).length} decided`;
+  $('pos').textContent=` ${i+1}/${rows.length} · ${rows.filter(r=>r.decision).length} decided`+(x.hidden_count?` · ${x.hidden_count} hidden (cannot be loaded or already in the table; add ?all=1 to the address to see them)`:'');
   $('vid').innerHTML=`<div class=novid><button class=sk onclick=play()>Show video at ${esc(x.row.timestamp)}</button></div>`;
   $('ev').innerHTML=`<a style=color:#8af target=_blank href="${esc(x.url)}&t=${x.start}s">open on YouTube at ${esc(x.row.timestamp)}</a><br>
     caption: <b>${esc(x.row.caption_text)}</b><br>evidence: ${esc(x.row.evidence)}`;
@@ -80,7 +92,8 @@ function show(){const x=rows[i];
   $('side').innerHTML=`<table>
    <tr><td>game<td>${esc(r.game)} → ${esc(x.resolved.game)}
    <tr><td>gpu<td>${esc(r.gpu)} → ${esc(x.resolved.gpu)}
-   <tr><td>cpu / RAM<td>${esc(r.cpu)} / ${esc(r.ram_gb)} GB
+   <tr><td>cpu / RAM<td>${esc(r.cpu)} / <span class="${(r.assumed||[]).includes('ram_gb')?'warn':''}">${esc(r.ram_gb)} GB</span>
+   ${(r.assumed||[]).length?`<tr><td>assumed, not on screen<td class=warn>${esc(r.assumed.join(', '))}`:''}
    <tr><td>resolution<td>${esc(r.resolution)} → ${esc(x.resolved.resolution)}
    <tr><td>preset<td>${esc(r.preset)} → ${esc(x.resolved.settings)}
    <tr><td>upscaling · FG · RT<td>${esc(x.resolved.upscaling)} · ${esc(x.resolved.frame_gen)} · ${esc(r.ray_tracing)}
@@ -115,10 +128,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/":
+        path, _, query = self.path.partition("?")
+        if path == "/":
             self._send(200, PAGE, "text/html; charset=utf-8")
-        elif self.path == "/api/rows":
-            self._send(200, json.dumps(rows_payload()), "application/json")
+        elif path == "/api/rows":
+            self._send(200, json.dumps(rows_payload("all=1" in query)), "application/json")
         else:
             self._send(404, "not found", "text/plain")
 

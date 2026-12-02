@@ -306,6 +306,17 @@ def load_decisions():
     return out
 
 
+def row_key(res):
+    """The configuration a resolved row describes, as `existing_keys` spells it."""
+    return (res["game"], res["cpu"], res["gpu"], res["resolution"], res["settings"],
+            res["upscaling"], res["frame_gen"], int(bool(res["ray_tracing"])))
+
+
+def loadable(res, problems):
+    """Whether `load.py` could write this row: every name resolved, nothing unstated."""
+    return not problems and bool(res["cpu"])
+
+
 def existing_keys():
     """Configurations already in the table, so a re-harvested video adds nothing."""
     from core import db_manager

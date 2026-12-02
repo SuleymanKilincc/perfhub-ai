@@ -50,8 +50,7 @@ def main(apply_changes):
             print(f"  held back  {item['id']:18s} {row.get('game')} / {row.get('gpu')}: "
                   + "; ".join(why))
             continue
-        key = (res["game"], res["cpu"], res["gpu"], res["resolution"], res["settings"],
-               res["upscaling"], res["frame_gen"], int(bool(res["ray_tracing"])))
+        key = lib.row_key(res)
         if key in have:
             dup += 1
             continue
