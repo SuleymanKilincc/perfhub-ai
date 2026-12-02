@@ -143,9 +143,11 @@ def norm_upscaling(s):
     s = (s or "").lower()
     if not s.strip():
         return None
-    if "dlaa" in s:   # "DLAA NATIVE" is DLAA: native resolution, with the AA pass
+    if "dlaa" in s or re.search(r"dlss\s*(aa|native)", s):
+        # "DLAA NATIVE" is DLAA: native resolution, with the AA pass. "DLSS AA" and
+        # "DLSS Native" are how some games' menus (Kingdom Come 2, Borderlands 4) say it.
         return "DLAA"
-    if re.search(r"\b(native|off|none|taa|no upscal)", s):
+    if re.search(r"\b(native|off|none|taa|no upscal|disabled)", s):
         return "Native"
     tech = "DLSS" if "dlss" in s else "FSR" if "fsr" in s else "XeSS" if "xess" in s else None
     if not tech:
@@ -159,14 +161,38 @@ def norm_upscaling(s):
 
 def _caption_upscaler(caption):
     """The upscaler words in a settings caption, or '' when it names none."""
-    m = re.search(r"dlaa|(?:dlss|fsr|xess)[\w .]*?(?:ultra performance|performance|balanced|"
-                  r"quality)|\bnative\b", (caption or "").lower())
+    m = re.search(r"dlaa|dlss\s*(?:aa|native)|(?:dlss|fsr|xess)[\w /.()]*?(?:ultra performance|"
+                  r"performance|balanced|quality)|no upscaling|upscaling (?:off|disabled)|"
+                  r"native res\w*|\bnative\b", (caption or "").lower())
     return m.group(0) if m else ""
 
 
+def _caption_rt(caption):
+    """Ray tracing as the caption states it: False, True, or None when it is silent."""
+    c = (caption or "").lower()
+    if re.search(r"\bno (?:rt|ray ?tracing)\b|\b(?:rt|ray ?tracing) (?:off|disabled)\b", c):
+        return False
+    if re.search(r"\b(?:rt|ray ?tracing) (?:on|low|medium|high|ultra|static|psycho|"
+                 r"overdrive)\b|path ?tracing", c):
+        return True
+    return None
+
+
+def _caption_fg(caption):
+    """Frame generation as the caption states it ('Kapalı', '2x'...), or None if silent."""
+    c = (caption or "").lower()
+    if re.search(r"frame ?gen(?:eration)?\s*(?:off|disabled)|no frame ?gen", c):
+        return "Kapalı"
+    m = re.search(r"([234])\s*x\s*(?:frame ?gen|fg|mfg)|frame ?gen(?:eration)?\s*([234])\s*x", c)
+    return f"{m.group(1) or m.group(2)}x" if m else None
+
+
 def norm_frame_gen(s):
+    """Empty is "not stated", as for the upscaler: it is read from the caption or held."""
     s = (s or "").lower()
-    if not s.strip() or re.search(r"\b(off|none|no)\b", s):
+    if not s.strip():
+        return None
+    if re.search(r"\b(off|none|no)\b|kapal", s):   # "Kapalı" is the catalogue's own word
         return "Kapalı"
     m = re.search(r"([234])\s*x", s)
     return f"{m.group(1)}x" if m else None
@@ -226,10 +252,20 @@ def resolve(row, cat):
             problems.append(f"{field} '{row.get(field)}': {why}")
     out["resolution"] = norm_resolution(row.get("resolution"))
     out["settings"] = norm_preset(row.get("preset"))
-    # The field first; if the model left it empty, what the on-screen caption says.
+    caption = row.get("caption_text")
+    g = cat.games.get(out["game"]) if out["game"] else None
+    verified = bool(g and g.get("flags_verified"))
+    derived = []
+    # For each of these the order is: what the model read in the field, what the on-screen
+    # caption says, and only then what the catalogue knows about the game, and only when
+    # the catalogue's flags for it were checked. Anything still empty is held back.
     out["upscaling"] = (norm_upscaling(row.get("upscaling"))
-                        or norm_upscaling(_caption_upscaler(row.get("caption_text"))))
-    out["frame_gen"] = norm_frame_gen(row.get("frame_gen"))
+                        or norm_upscaling(_caption_upscaler(caption)))
+    if out["upscaling"] is None and verified and not (
+            g["supports_dlss"] or g["supports_fsr"] or g["supports_xess"]):
+        out["upscaling"] = "Native"
+        derived.append("upscaling Native: the catalogue lists no upscaler for this game")
+    out["frame_gen"] = norm_frame_gen(row.get("frame_gen")) or _caption_fg(caption)
     for k, label in (("resolution", "resolution"), ("settings", "preset"),
                      ("upscaling", "upscaling"), ("frame_gen", "frame generation")):
         if out[k] is None:
@@ -238,9 +274,16 @@ def resolve(row, cat):
     out["ram_gb"] = row.get("ram_gb")
     if out["ram_gb"] is None:
         problems.append("RAM not stated")
-    out["ray_tracing"] = row.get("ray_tracing")
-    if out["ray_tracing"] is None:
+    rt = row.get("ray_tracing")
+    if rt is None:
+        rt = _caption_rt(caption)
+    if rt is None and verified and not g["supports_rt"]:
+        rt = False
+        derived.append("ray tracing off: the game has no ray tracing (catalogue)")
+    out["ray_tracing"] = rt
+    if rt is None:
         problems.append("ray tracing not stated")
+    out["derived"] = derived
 
     avg, low = row.get("avg_fps"), row.get("low_1pct_fps")
     if not isinstance(avg, (int, float)) or avg <= 0:

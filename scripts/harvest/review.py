@@ -94,6 +94,7 @@ function show(){const x=rows[i];
    <tr><td>gpu<td>${esc(r.gpu)} → ${esc(x.resolved.gpu)}
    <tr><td>cpu / RAM<td>${esc(r.cpu)} / <span class="${(r.assumed||[]).includes('ram_gb')?'warn':''}">${esc(r.ram_gb)} GB</span>
    ${(r.assumed||[]).length?`<tr><td>assumed, not on screen<td class=warn>${esc(r.assumed.join(', '))}`:''}
+   ${(x.resolved.derived||[]).length?`<tr><td>from the catalogue<td class=warn>${x.resolved.derived.map(esc).join('<br>')}`:''}
    <tr><td>resolution<td>${esc(r.resolution)} → ${esc(x.resolved.resolution)}
    <tr><td>preset<td>${esc(r.preset)} → ${esc(x.resolved.settings)}
    <tr><td>upscaling · FG · RT<td>${esc(x.resolved.upscaling)} · ${esc(x.resolved.frame_gen)} · ${esc(r.ray_tracing)}

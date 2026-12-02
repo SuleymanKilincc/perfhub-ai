@@ -4,7 +4,8 @@ Ask Gemini to transcribe the benchmark results in a YouTube video.
     set GEMINI_API_KEY=...            (an environment variable; never a file in the repo)
     python scripts/harvest/extract.py <youtube-url> [more urls]
         [--description "system specs copied from the video description"]
-        [--model gemini-3.7-flash]   (falls back to the next model if one is busy)
+        [--model gemini-3.5-flash-lite]   (falls back to the next model if one is busy)
+    Without --description the video's own public description is fetched.
 
 Writes harvest/queue/<video id>.json: the rows, whatever the model declared
 unreadable, and the raw response, which is kept so a bad row can be traced.
@@ -34,11 +35,29 @@ import harvest_lib as lib
 
 # A busy or retired model is the service's problem, not the request's: try the next one
 # quickly instead of waiting on the first. Order is the one tried; --model goes first.
-FALLBACKS = ["gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.5-flash",
-             "gemini-3.8-flash"]
+FALLBACKS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.7-flash",
+             "gemini-3.5-flash", "gemini-3.8-flash"]
 TRIES_PER_MODEL = 2
 PAUSE_S = 5
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def fetch_description(url):
+    """The video's public description (parts list, test system, chapters), or ''.
+
+    Read from the watch page, no key needed. The model sees the description anyway; this
+    puts the same text in the prompt as the thing to attribute numbers by, and it is what
+    ties a number to a card and a CPU when the screen does not.
+    """
+    import re
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            page = resp.read().decode("utf-8", "replace")
+        m = re.search(r'"shortDescription":"(.*?)","isCrawlable', page, re.S)
+        return json.loads('"' + m.group(1) + '"')[:2500] if m else ""
+    except Exception:
+        return ""
 
 
 def call_gemini(url, description, model, key):
@@ -97,8 +116,10 @@ def main():
 
     for url in args.urls:
         vid = lib.video_id(url)
-        print(f"  {vid}: asking {args.model} ...")
-        raw, used = call_gemini(url, args.description, args.model, key)
+        description = args.description or fetch_description(url)
+        print(f"  {vid}: asking {args.model} "
+              f"({'description: ' + str(len(description)) + ' chars' if description else 'no description'}) ...")
+        raw, used = call_gemini(url, description, args.model, key)
         try:
             text = raw["candidates"][0]["content"]["parts"][0]["text"]
             doc = json.loads(text)

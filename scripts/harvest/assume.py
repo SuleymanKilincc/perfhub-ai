@@ -67,8 +67,13 @@ def main():
         for k, v in want.items():
             if r.get(k) not in (None, ""):
                 continue
-            if k == "upscaling" and lib.norm_upscaling(lib._caption_upscaler(r.get("caption_text"))):
+            cap = r.get("caption_text")
+            if k == "upscaling" and lib.norm_upscaling(lib._caption_upscaler(cap)):
                 continue     # the caption names one; resolve() reads it from there
+            if k == "ray_tracing" and lib._caption_rt(cap) is not None:
+                continue
+            if k == "frame_gen" and lib._caption_fg(cap) is not None:
+                continue
             r[k] = v
             done.append(k)
             filled[k] += 1
