@@ -35,15 +35,21 @@ README = os.path.join(ROOT, "README.md")
 MARKER = re.compile(r"<!--v:(\w+)-->(.*?)<!--/v-->", re.S)
 
 
-def bucket(row):
-    """Which accuracy group a row belongs to; mirrors validate_engine.py."""
+def bucket(row, gameplay_fitted=frozenset()):
+    """Which accuracy group a row belongs to; mirrors validate_engine.py.
+
+    Gameplay rows of a game whose cost was fitted from them (calibrate stage 6) are their
+    own group, "gpfit": scored on what they were fitted to, so not held out.
+    """
     if row["texture_pack"]:
         return "texture"
     if row["ray_reconstruction"]:
         return "rr"
     if row["vram_limited"]:
         return "vram"
-    return "gameplay" if row["scene"] == "gameplay" else "fitted"
+    if row["scene"] == "gameplay":
+        return "gpfit" if row["game"] in gameplay_fitted else "gameplay"
+    return "fitted"
 
 
 def signed(x):
@@ -58,6 +64,7 @@ def compute():
     cpus = {c["name"]: dict(c) for c in db_manager.get_all_cpus()}
     gpus = {g["name"]: dict(g) for g in db_manager.get_all_gpus()}
 
+    gp_fit = {n for n, g in games.items() if g.get("cost_source") == "gameplay"}
     groups = {}
     upscaled = {}
     fitted_games = set()
@@ -68,12 +75,12 @@ def compute():
             r["settings"], r["upscaling"], r["frame_gen"], r["ram_gb"],
             ray_tracing=bool(r["ray_tracing"]), path_tracing=bool(r["path_tracing"]))
         signed_err = (pred - r["fps_avg"]) / r["fps_avg"] * 100
-        groups.setdefault(bucket(r), []).append(signed_err)
+        groups.setdefault(bucket(r, gp_fit), []).append(signed_err)
         # Upscaling is its own question: the least-measured major feature.
         if r["upscaling"] not in ("Native", "DLAA") and r["frame_gen"] == "Kapalı":
-            upscaled.setdefault("fitted" if bucket(r) == "fitted" else "heldout",
+            upscaled.setdefault("fitted" if bucket(r, gp_fit) == "fitted" else "heldout",
                                 []).append(signed_err)
-        if bucket(r) == "fitted":
+        if bucket(r, gp_fit) == "fitted":
             fitted_games.add(r["game"])
 
     v = {}
@@ -93,11 +100,16 @@ def compute():
     # "Fitted" means a game has at least one row the calibration actually uses.
     # A game measured only in free play or with a texture pack has data but a
     # derived cost profile, and counting it as fitted would overstate the claim.
+    # A game whose cost came from its free-gameplay rows (calibrate stage 6) is counted
+    # once, as that, even if it also has a benchmark row or two: its cost is the
+    # gameplay one.
+    fitted_games = fitted_games - gp_fit
     v["games"] = len(games)
     v["measured_games"] = len(measured)
     v["fitted_games"] = len(fitted_games)
-    v["heldout_only_games"] = len(measured - fitted_games)
-    v["derived_games"] = len(games) - len(fitted_games)
+    v["gpfit_games"] = len(gp_fit)
+    v["heldout_only_games"] = len(measured - fitted_games - gp_fit)
+    v["derived_games"] = len(games) - len(fitted_games) - len(gp_fit)
     v["cpu_only_games"] = sum(
         1 for n in fitted_games if games[n].get("gpu_measured") == 0)
     v["cpus"], v["gpus"] = len(cpus), len(gpus)

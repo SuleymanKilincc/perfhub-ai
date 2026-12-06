@@ -49,6 +49,16 @@ MIN_RT_ROWS_FOR_GLOBAL = 4
 MIN_PRESET_PAIRS = 4
 MIN_PRESET_CARDS = 3
 PRESET_EXP_RANGE = (0.30, 1.60)
+# Stage 6: a game with no usable benchmark data may take its cost from free-gameplay
+# rows. Thresholds are from scripts/gameplay_fit_check.py, not from principle: the
+# cost fitted that way predicted a held-out card at 15.8% against 26.7% for today's
+# derived profile, and the same cost predicted a different scene (the benchmark rows)
+# at 23.3% error, against 52% for a profile derived from genre alone. It did badly
+# where a game already had many benchmark rows (Hitman 3: 82%), which is why the rule
+# is "fewer than MIN_BENCH_ROWS_FOR_OWN fitted rows", not "any game with gameplay rows".
+MIN_GAMEPLAY_ROWS = 4
+MIN_GAMEPLAY_CARDS = 2
+MIN_BENCH_ROWS_FOR_OWN = 3
 
 
 def load():
@@ -87,6 +97,72 @@ def load():
         print("  -> migrate_game_profiles.GENRE_CPU_RATIO'ya eklenmeli\n")
 
     return games, cpus, gpus, rows
+
+
+def load_gameplay():
+    """Free-gameplay rows that stage 6 may fit a cost from (same exclusions as `load`)."""
+    conn = db_manager.get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM benchmarks WHERE scene = 'gameplay'"
+        " AND COALESCE(texture_pack, 0) = 0 AND COALESCE(ray_reconstruction, 0) = 0"
+        " AND COALESCE(vram_limited, 0) = 0")]
+    conn.close()
+    return rows
+
+
+def gameplay_usable(r):
+    """The plain configuration only. Upscaled, ray-traced and frame-generated rows go
+    through global multipliers; a one-number fit should not also absorb their error."""
+    return (not r["ray_tracing"] and not r["path_tracing"] and r["frame_gen"] == "Kapalı"
+            and r["upscaling"] in ("Native", "DLAA"))
+
+
+def fit_locked(rs, game, games, cpus, gpus):
+    """Fit gpu_cost alone, with cpu_cost = gpu_cost * the genre prior; returns a copy.
+
+    One parameter from rows that may not separate the two costs (a free-gameplay clip
+    seldom varies the CPU), so the split stays at the prior, as in stage 1 for a game
+    `is_identifiable` refuses.
+    """
+    import copy
+    g = copy.deepcopy(game)
+    ratio = GENRE_CPU_RATIO.get(g.get("genre"), DEFAULT_CPU_RATIO)
+    work = dict(games)
+    work[g["name"]] = g
+    best = None
+    for gc in frange(0.10, 8.0, 0.05):
+        g["gpu_cost"], g["cpu_cost"] = gc, round(gc * ratio, 4)
+        e = sum(abs(predict(r, work, cpus, gpus) - r["fps_avg"]) / r["fps_avg"] for r in rs)
+        if best is None or e < best[0]:
+            best = (e, gc)
+    g["gpu_cost"], g["cpu_cost"] = best[1], round(best[1] * ratio, 4)
+    return g
+
+
+def fit_from_gameplay(fitted, games, cpus, gpus, verbose=True):
+    """Stage 6. Returns {game: (gpu_cost, cpu_cost, error before, error after, rows, cards)}."""
+    by_game = defaultdict(list)
+    for r in load_gameplay():
+        if r["game"] in games and r["cpu"] in cpus and r["gpu"] in gpus and gameplay_usable(r):
+            by_game[r["game"]].append(r)
+    out = {}
+    for name, rs in sorted(by_game.items()):
+        cards = {r["gpu"] for r in rs}
+        if len(rs) < MIN_GAMEPLAY_ROWS or len(cards) < MIN_GAMEPLAY_CARDS:
+            continue
+        if name in fitted and fitted[name][4] >= MIN_BENCH_ROWS_FOR_OWN:
+            continue                      # its own benchmark rows decide, as before
+        before = err(rs, games, cpus, gpus)
+        fit = fit_locked(rs, games[name], games, cpus, gpus)
+        games[name]["gpu_cost"], games[name]["cpu_cost"] = fit["gpu_cost"], fit["cpu_cost"]
+        after = err(rs, games, cpus, gpus)
+        out[name] = (fit["gpu_cost"], fit["cpu_cost"], before, after, len(rs), len(cards))
+        if verbose:
+            print(f"    {name[:30]:30s} n={len(rs):2d} kart={len(cards)}  "
+                  f"gpu={fit['gpu_cost']:5.2f} cpu={fit['cpu_cost']:5.2f}  "
+                  f"{before:5.1f}% -> {after:5.1f}%  (serbest oyun, oran prior'da)")
+    return out
 
 
 def report_gpu_identifiability(rows, games, cpus, gpus):
@@ -564,6 +640,13 @@ def main(apply_changes):
     else:
         print("    (hepsi zaten kalibre)")
 
+    print("\n=== ASAMA 6: sadece serbest oyunla olculmus oyunlar ===")
+    print(f"    (en az {MIN_GAMEPLAY_ROWS} satir, {MIN_GAMEPLAY_CARDS} kart, ve "
+          f"{MIN_BENCH_ROWS_FOR_OWN}'ten az benchmark satiri olan oyunlar)")
+    gameplay_fit = fit_from_gameplay(fitted, games, cpus, gpus)
+    if not gameplay_fit:
+        print("    (uygun oyun yok)")
+
     print("\n=== SONUC ===")
     print(f"  toplam hata: {err(rows, games, cpus, gpus):5.1f}%")
     report_gpu_identifiability(rows, games, cpus, gpus)
@@ -588,6 +671,17 @@ def main(apply_changes):
         for name, (gc, cc, *_rest) in fitted.items():
             cur.execute("UPDATE games SET gpu_cost=?, cpu_cost=? WHERE name=?",
                         (round(gc, 4), round(cc, 4), name))
+        # Where a game's cost came from, so the reports can keep a number that was
+        # fitted to a row apart from one that was predicted. Rewritten every run.
+        if "cost_source" not in {r[1] for r in cur.execute("PRAGMA table_info(games)")}:
+            cur.execute("ALTER TABLE games ADD COLUMN cost_source TEXT")
+            print("  yeni sutun: games.cost_source TEXT")
+        cur.execute("UPDATE games SET cost_source=NULL")
+        for name in fitted:
+            cur.execute("UPDATE games SET cost_source='benchmark' WHERE name=?", (name,))
+        for name, (gc, cc, *_rest) in gameplay_fit.items():
+            cur.execute("UPDATE games SET gpu_cost=?, cpu_cost=?, cost_source='gameplay'"
+                        " WHERE name=?", (round(gc, 4), round(cc, 4), name))
         # Written only for games that earned one. Everything else stays NULL
         # and reads the global, so a later batch that measures a game's ray
         # tracing changes that game and nothing else.

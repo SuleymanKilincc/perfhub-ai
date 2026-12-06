@@ -21,11 +21,16 @@ measurements, not a lookup table and not a language model. How much to trust a
 given number depends on whether that game has been measured, and the interface
 says which:
 
-- **<!--v:fitted_games-->28<!--/v--> games are fitted.** Their cost profiles come from recorded
-  benchmarks, and on those rows the engine is within <!--v:fitted_err-->6.7<!--/v-->% on average.
-  Games whose measurements are all held out (free gameplay, texture packs):
-  <!--v:heldout_only_games-->11<!--/v-->. Their profiles are still derived.
-- **<!--v:derived_games-->148<!--/v--> games are derived** from a hand-built profile and a genre prior.
+- **<!--v:fitted_games-->27<!--/v--> games are fitted.** Their cost profiles come from recorded
+  benchmarks, and on those rows the engine is within <!--v:fitted_err-->6.9<!--/v-->% on average.
+- **<!--v:gpfit_games-->10<!--/v--> more are fitted from free gameplay**: at least four rows on two
+  cards and fewer than three benchmark rows. Such a profile predicts free play, not a
+  benchmark loop. Held out and scored across scenes, this beat the derived profile
+  for games with few benchmark rows (19% against 43% on the five that could be
+  tested) and was worse for games with many, which therefore keep their own fit.
+  Games whose only measurements are held out (texture packs, too little gameplay):
+  <!--v:heldout_only_games-->2<!--/v-->. Their profiles are still derived.
+- **<!--v:derived_games-->139<!--/v--> games are derived** from a hand-built profile and a genre prior.
   Tested by holding each measured game out and deriving it as if it had never
   been measured, that method is about <!--v:derived_err-->52<!--/v-->% out. These games are labelled as
   estimates, and the results list shows only measured games by default.
@@ -41,14 +46,14 @@ Every figure on this page is regenerated from the recorded data by
 
 | Set | Rows | Mean error | Bias |
 |---|---|---|---|
-| Fitted benchmark runs | <!--v:fitted_n-->585<!--/v--> | **<!--v:fitted_err-->6.7<!--/v-->%** | <!--v:fitted_bias-->-0.4<!--/v-->% |
-| Held out: free gameplay | <!--v:gameplay_n-->201<!--/v--> | <!--v:gameplay_err-->28.2<!--/v-->% | <!--v:gameplay_bias-->+4.5<!--/v-->% |
+| Fitted benchmark runs | <!--v:fitted_n-->585<!--/v--> | **<!--v:fitted_err-->6.9<!--/v-->%** | <!--v:fitted_bias-->-0.5<!--/v-->% |
+| Held out: free gameplay | <!--v:gameplay_n-->146<!--/v--> | <!--v:gameplay_err-->24.1<!--/v-->% | <!--v:gameplay_bias-->+13.1<!--/v-->% |
 | Held out: card ran out of VRAM (memory-model test) | <!--v:vram_n-->12<!--/v--> | <!--v:vram_err-->21.2<!--/v-->% | <!--v:vram_bias-->+21.0<!--/v-->% |
-| Held out: optional HD texture packs (not modelled) | <!--v:texture_n-->8<!--/v--> | <!--v:texture_err-->33.1<!--/v-->% | <!--v:texture_bias-->+3.3<!--/v-->% |
+| Held out: optional HD texture packs (not modelled) | <!--v:texture_n-->8<!--/v--> | <!--v:texture_err-->70.9<!--/v-->% | <!--v:texture_bias-->+64.4<!--/v-->% |
 | Held out: DLSS Ray Reconstruction (not modelled) | <!--v:rr_n-->4<!--/v--> | <!--v:rr_err-->18.2<!--/v-->% | <!--v:rr_bias-->-9.2<!--/v-->% |
 
 On the fitted set, <!--v:within10-->78<!--/v-->% of predictions land within 10% of the measured value and
-<!--v:within20-->95<!--/v-->% within 20%.
+<!--v:within20-->94<!--/v-->% within 20%.
 
 The held-out rows are the ones the fit never sees, and they are reported
 separately because they answer a different question. Free gameplay reads
@@ -117,8 +122,8 @@ compressed; the CPU scores ranked all-core throughput and were rebuilt as a
 
 ## Known limitations
 
-- <!--v:derived_games-->148<!--/v--> of <!--v:games-->176<!--/v--> games are estimates, as above.
-- <!--v:cpu_only_games-->5<!--/v--> of the <!--v:fitted_games-->28<!--/v--> fitted games have only processor-limited measurements, so
+- <!--v:derived_games-->139<!--/v--> of <!--v:games-->176<!--/v--> games are estimates, as above.
+- <!--v:cpu_only_games-->5<!--/v--> of the <!--v:fitted_games-->27<!--/v--> fitted games have only processor-limited measurements, so
   their graphics cost has never been tested; the interface flags this.
 - The measurements are overwhelmingly NVIDIA: <!--v:nvidia_rows-->755<!--/v--> of <!--v:measurements-->810<!--/v--> rows, across
   <!--v:nvidia_cards-->25<!--/v--> cards. <!--v:amd_cards-->17<!--/v--> Radeon cards have <!--v:amd_rows-->49<!--/v--> rows between them, mostly one game, and
@@ -129,7 +134,7 @@ compressed; the CPU scores ranked all-core throughput and were rebuilt as a
   is at risk but not which games collapse. Where a card did run out of memory
   the engine read <!--v:vram_bias-->+21.0<!--/v-->% fast.
 - Upscaling is the least-measured major feature: <!--v:upscaled_fitted_n-->16<!--/v--> benchmark rows have a DLSS or FSR
-  mode on. The <!--v:upscaled_heldout_n-->66<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+13.7<!--/v-->% fast on
+  mode on. The <!--v:upscaled_heldout_n-->66<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+20.7<!--/v-->% fast on
   average, which is why the upscaler's own cost is modelled per card.
 - Pre-2019 GPU architectures are unvalidated, and the interface says so.
 - Not modelled: MSAA, optional high-resolution texture packs, DLSS Ray

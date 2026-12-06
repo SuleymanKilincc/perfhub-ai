@@ -173,7 +173,13 @@ def validate(only_verified=False):
             return "ray recon"
         if "vram_limited" in keys and b["vram_limited"]:
             return "vram dolu"
-        return b["scene"] if "scene" in keys else "benchmark"
+        scene = b["scene"] if "scene" in keys else "benchmark"
+        # A game whose cost was fitted from its own gameplay rows (calibrate stage 6)
+        # is scored on rows it was fitted to; counting those as held out would report
+        # a fit as a prediction.
+        if scene == "gameplay" and (games.get(b["game"]) or {}).get("cost_source") == "gameplay":
+            return "gameplay-fit"
+        return scene
 
     by_scene = {}
     for r in results:
@@ -182,6 +188,7 @@ def validate(only_verified=False):
         print()
         for scene, rs in sorted(by_scene.items()):
             label = {"benchmark": "fit edilmis",
+                     "gameplay-fit": "fit edilmis — serbest oyun",
                      "gameplay": "HARIC — serbest oyun",
                      "doku paketi": "HARIC — modellenmemis",
                      "ray recon": "HARIC — modellenmemis",

@@ -10,9 +10,9 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 810 (585 fitted, 225 held out) |
-| Mean absolute error | **6.7%** fitted, **28.2%** gameplay, **33.1%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.4% fitted, +4.5% gameplay, +21.0% out-of-VRAM |
+| Measurements in `benchmarks` table | 810 (585 benchmark and 55 gameplay rows fitted, 170 held out) |
+| Mean absolute error | **6.9%** fitted, **10.6%** gameplay rows of fitted games (in sample), **24.1%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.5% fitted, +13.1% held-out gameplay, +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |
@@ -593,6 +593,42 @@ Open items. All are visible in the validation output; none are hidden.
    held-out set may not be used to select what it is meant to test. What remains
    is the games' own profiles at 4K — Red Dead Redemption 2 still reads high — and
    that mid-range DLSS has no benchmark-loop row at all.
+
+6k. **Free-gameplay rows were held out of everything, so the harvest could not
+   improve a game.** 137 of the 176 catalogue games have no measurement and run on a
+   profile derived from genre; the harvest pipeline produces almost only free
+   gameplay, which no fit used. `scripts/gameplay_fit_check.py` asks whether a cost
+   fitted from gameplay is worth having. One parameter, the CPU:GPU split left at
+   the genre prior as for any game the data cannot separate.
+   - Across scenes, scored on a game's *benchmark* rows (so scene variance is in the
+     error): for the five games with at most five benchmark rows, the derived
+     profile reads 43.4% and the gameplay fit 19.0% (Red Dead Redemption 2
+     61.7 -> 23.6, Starfield 61.9 -> 22.4, The Last of Us Part II 60.5 -> 22.2).
+     Pooled over all ten games the two are level (24.2% against 23.3%), because
+     the games with many benchmark rows dominate, and there the gameplay fit is
+     worse: Hitman 3 15.8 -> 82.0, Cyberpunk 17.7 -> 30.1. So the rule is not "any
+     game with gameplay rows".
+   - Across cards within gameplay (optimistic, one clip per game): 29.3% against
+     15.8% over 19 games, e.g. Resident Evil Requiem 29.3 -> 12.0, God of War
+     Ragnarok 61.3 -> 16.4, Diablo IV 51.9 -> 7.9.
+   Stage 6 of `calibrate_engine.py` therefore fits a game from gameplay only when it
+   has at least four plain (native or DLAA, no RT, no frame generation) gameplay
+   rows on at least two cards and fewer than three benchmark rows. Ten games qualify
+   (the table above lists them). It records `games.cost_source` ('benchmark' or
+   'gameplay') and the reports keep those rows apart: they are *fitted* rows now
+   (10.6% in sample), no longer held out.
+   Two effects to read correctly:
+   - The held-out gameplay group lost 55 rows, and what is left (146 rows) reads
+     24.1% at **+13.1%** bias. The earlier +4.5% was flattered by rows that are now
+     counted as fitted. The engine over-predicts free play, as gap 10 says.
+   - Far Cry 6's profile was fitted from two HD-texture-pack rows (mistake 13), so
+     its 33.1% on the texture-pack group was an accident. It now comes from the
+     ordinary install, and the eight texture-pack rows read 70.9% at +64%. That is
+     the texture pack's real cost, which nothing models.
+   What this does *not* settle: games fitted this way predict **free play**, while
+   games fitted from benchmark rows predict a **benchmark loop**, and gap 10 puts
+   those 1.3x to 1.7x apart. The catalogue now mixes the two definitions. A
+   scene factor, fitted from the held-out gameplay rows, is the obvious next step.
 
 **Coverage**
 
