@@ -240,13 +240,42 @@ class Catalogue:
             return None, "not in catalogue"
         return None, f"ambiguous: {', '.join(hits)}"
 
+    _PARTNER = (r"palit|sapphire|gigabyte|asus|msi|zotac|xfx|powercolor|pny|inno3d|gainward|"
+                r"galax|colorful|asrock|nitro\+?|pulse|infinity\s*3|aero(\s*oc)?|gaming(\s*oc)?|"
+                r"eagle|windforce|ventus|tuf|rog|strix|dual|hellhound|reaper|fighter|challenger|"
+                r"twin\s*edge|prime|founders\s*edition|oc")
+
+    def match_gpu(self, name):
+        """A board maker's name and a memory size are not different chips. "Palit GeForce RTX
+        5070 Infinity 3 12GB" is an RTX 5070, and "RTX 5060 8GB" is the catalogue's RTX 5060 -
+        but only when the size agrees with what the catalogue says that chip carries, so a
+        misread "RTX 5060 16GB" is refused, not renamed."""
+        got, why = self.match(name, self.gpus)
+        if got or not name:
+            return got, why
+        s = re.sub(r"(?<!\w)(" + self._PARTNER + r")(?!\w)", " ", name, flags=re.I)
+        s = re.sub(r"\s+", " ", s).strip()
+        m = re.search(r"\s*\b(\d+)\s*gb\s*$", s, flags=re.I)
+        size = int(m.group(1)) if m else None
+        bare = s[:m.start()].strip() if m else s
+        for cand in (s, bare):
+            got2, why2 = self.match(cand, self.gpus)
+            if got2:
+                if size is not None and self.gpus[got2].get("vram") not in (None, size) \
+                        and self._key(got2) == self._key(bare):
+                    return None, (f"memory size {size} GB does not match the catalogue's "
+                                  f"{got2} ({self.gpus[got2]['vram']} GB)")
+                return got2, None
+        return None, why
+
 
 def resolve(row, cat):
     """Map one model row onto catalogue vocabulary. `problems` lists what could not be."""
     problems = []
     out = {"game": None, "gpu": None, "cpu": None}
     for field, table in (("game", cat.games), ("gpu", cat.gpus), ("cpu", cat.cpus)):
-        got, why = cat.match(row.get(field), table)
+        got, why = (cat.match_gpu(row.get(field)) if field == "gpu"
+                    else cat.match(row.get(field), table))
         out[field] = got
         if why and not (field == "cpu" and why == "missing"):
             problems.append(f"{field} '{row.get(field)}': {why}")
