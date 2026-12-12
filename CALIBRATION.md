@@ -10,9 +10,9 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 810 (585 benchmark and 55 gameplay rows fitted, 170 held out) |
-| Mean absolute error | **6.9%** fitted, **10.6%** gameplay rows of fitted games (in sample), **24.1%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.5% fitted, +13.1% held-out gameplay, +21.0% out-of-VRAM |
+| Measurements in `benchmarks` table | 849 (585 benchmark and 76 gameplay rows fitted, 188 held out) |
+| Mean absolute error | **6.9%** fitted, **12.0%** gameplay rows of fitted games (in sample), **23.8%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.5% fitted, +9.3% held-out gameplay, +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |
@@ -625,6 +625,13 @@ Open items. All are visible in the validation output; none are hidden.
      its 33.1% on the texture-pack group was an accident. It now comes from the
      ordinary install, and the eight texture-pack rows read 70.9% at +64%. That is
      the texture pack's real cost, which nothing models.
+   Update after loading 39 more rows from the JEGS 9070 / 9070 XT / 5070 / 5070 Ti video
+   (every fps value confirmed by a person): Diablo IV and The Witcher 3 gained rows
+   (stage 6 now fits Diablo IV from 12 rows on 6 cards, 16.4% -> 10.1%), the fitted
+   gameplay group is 76 rows at 12.0% in sample, and the held-out gameplay group is
+   164 rows at 23.8% with **+9.3%** bias (it was +13.1%). The bias fell because the new
+   rows are mostly games the engine already predicted well, not because the engine
+   improved; read it as a larger sample, not as a gain.
    What this does *not* settle: games fitted this way predict **free play**, while
    games fitted from benchmark rows predict a **benchmark loop**, and gap 10 puts
    those 1.3x to 1.7x apart. The catalogue now mixes the two definitions. A
