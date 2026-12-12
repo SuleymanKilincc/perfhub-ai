@@ -18,6 +18,9 @@ page shows it and a row's provenance is never "the model said so".
     (the video's chapter list says "2"); the original is kept in `original_game`.
     The matcher refuses names that differ from the catalogue by a digit, so this is
     how a person says which one is meant.
+  - `dlss_mode=Quality` says which mode a video's bare "DLSS" captions mean. It rewrites only
+    a DLSS value that names no mode; "DLSS Performance" stays, and the model's own words are
+    kept in `original_upscaling`. Say it only for a video you have checked.
   - Running it again with different values replaces the previous assumption.
 """
 import json
@@ -35,27 +38,37 @@ def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     vid, pairs = lib.video_id(sys.argv[1]), sys.argv[2:]
-    want, names = {}, {}
+    want, names, mode = {}, {}, None
     for p in pairs:
         if p.startswith("game:"):      # game:<name the model wrote>=<catalogue name>
             old, _, new = p[5:].partition("=")
             names[old.strip().lower()] = new.strip()
             continue
         k, _, v = p.partition("=")
-        if k in NUMERIC:
+        if k == "dlss_mode":
+            if v not in ("Quality", "Balanced", "Performance", "Ultra Performance"):
+                sys.exit(f"  dlss_mode '{v}' is not a DLSS mode")
+            mode = v
+        elif k in NUMERIC:
             want[k] = NUMERIC[k](v)
         elif k in TEXT:
             want[k] = v
         else:
-            sys.exit(f"  cannot assume '{k}' (allowed: {', '.join(sorted(NUMERIC) + sorted(TEXT))})")
+            sys.exit(f"  cannot assume '{k}' (allowed: dlss_mode, "
+                     f"{', '.join(sorted(NUMERIC) + sorted(TEXT))})")
     path = os.path.join(lib.QUEUE, f"{vid}.json")
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
 
     filled = {k: 0 for k in want}
+    moded = 0
     for r in doc["rows"]:
+        prior = r.pop("assumed", [])
+        if "original_upscaling" in r:      # an earlier DLSS-mode assumption is withdrawn too
+            r["upscaling"] = r.pop("original_upscaling")
+            prior = [k for k in prior if k != "upscaling"]
         # An earlier assumption is withdrawn first, so re-running replaces it.
-        for k in r.pop("assumed", []):
+        for k in prior:
             r[k] = None
         done = []
         if r.get("original_game"):         # withdraw an earlier alias
@@ -77,11 +90,19 @@ def main():
             r[k] = v
             done.append(k)
             filled[k] += 1
+        if mode and "dlss" in (r.get("upscaling") or "").lower() \
+                and not lib.norm_upscaling(r.get("upscaling")) \
+                and not lib.norm_upscaling(lib._caption_upscaler(r.get("caption_text"))):
+            r["original_upscaling"] = r["upscaling"]
+            r["upscaling"] = f"DLSS {mode}"
+            done.append("upscaling")
+            moded += 1
         if done:
             r["assumed"] = done
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)
-    print(f"  {vid}: " + ", ".join(f"{k}={want[k]} filled in {n} rows" for k, n in filled.items()))
+    print(f"  {vid}: " + ", ".join(f"{k}={want[k]} filled in {n} rows" for k, n in filled.items())
+          + (f", DLSS -> DLSS {mode} in {moded} rows" if mode else ""))
 
 
 if __name__ == "__main__":
