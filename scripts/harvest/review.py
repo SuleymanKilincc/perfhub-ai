@@ -2,6 +2,7 @@
 A local page for checking harvested rows against the video itself.
 
     python scripts/harvest/review.py          # then open http://127.0.0.1:8765
+    python scripts/harvest/review.py --port 8766   # when another program already uses 8765
 
 One row at a time: what the model read, the video embedded and cued to the second
 it claims to have read it at, and Approve / Reject. Nothing is loaded into the
@@ -167,9 +168,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class _Server(http.server.ThreadingHTTPServer):
+    # Windows lets a second process bind a port that is already in use when SO_REUSEADDR is set,
+    # and then the other program answers the page. The review once lost a batch of approvals
+    # that way, silently. Binding exclusively makes the clash an error instead.
+    allow_reuse_address = False
+
+
 def main():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)  # local only
-    url = f"http://127.0.0.1:{PORT}"
+    port = PORT
+    if "--port" in sys.argv:
+        port = int(sys.argv[sys.argv.index("--port") + 1])
+    try:
+        server = _Server(("127.0.0.1", port), Handler)  # local only
+    except OSError:
+        sys.exit(f"  port {port} is already in use by another program, so decisions made on "
+                 f"that page would not reach this tool.\n  Run: python scripts/harvest/review.py "
+                 f"--port {port + 1}")
+    url = f"http://127.0.0.1:{port}"
     print(f"  reviewing {len(lib.load_queue())} queued rows at {url}  (Ctrl+C to stop)")
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
