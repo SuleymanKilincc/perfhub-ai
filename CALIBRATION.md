@@ -666,6 +666,17 @@ Open items. All are visible in the validation output; none are hidden.
    The free-play line of the standing table is now in-sample for the factor; the
    leave-one-game-out line is the one to quote. This closes the *systematic* half of gap
    10, not the spread between games.
+   *Tried and rejected: a per-game factor.* The idea was that a game with many free-play rows
+   (Cyberpunk 39, Wukong 22; both read about 1.02 of the benchmark) should use its own
+   median instead of the global 0.891. `scene_factor_check.py` tests it leave-one-card-out
+   inside each game, the optimistic direction because the cards of one video share a scene:
+   on the 13 games with at least four rows on two cards, 151 rows, the own factor reads
+   25.0% against 20.8% for the global one, and shrinking it toward the global (k=3, k=8)
+   only closes the gap (22.7%, 21.7%). The ratio inside a single game runs from 0.44 to 1.26
+   (Cyberpunk) and 0.84 to 1.49 (Wukong); a median of one clip does not predict the next.
+   Cyberpunk and Wukong are not hurt by the global factor either: 26.1% -> 24.2% and
+   18.9% -> 19.0%. The earlier worry that the factor lowers the two best-measured games
+   wrongly came from reading their median ratio and not their error. Nothing changed.
 
 **Coverage**
 

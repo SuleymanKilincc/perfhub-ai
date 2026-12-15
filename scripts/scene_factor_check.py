@@ -37,7 +37,7 @@ def rows_and_ratios():
         if g.get("cost_source") == "gameplay":
             continue
         pred = ce.predict(r, games, cpus, gpus)
-        out.append({"game": r["game"], "res": r["resolution"], "up": r["upscaling"],
+        out.append({"game": r["game"], "card": r["gpu"], "res": r["resolution"], "up": r["upscaling"],
                     "rt": bool(r["ray_tracing"] or r["path_tracing"]), "fg": r["frame_gen"],
                     "src": g.get("cost_source") or "none", "pred": pred, "act": r["fps_avg"],
                     "ratio": r["fps_avg"] / pred})
@@ -132,6 +132,48 @@ def main():
     print(f"\n  per game with the factor: better in {better}, worse in {worse}, "
           f"unchanged in {len(games) - better - worse} of {len(games)} games")
     print(f"  the factor on all rows: {fit(rows, False):.3f}; per game: {fit(rows, True):.3f}")
+    report_per_game(rows)
+
+
+def per_game(rows, min_rows=4, min_cards=2, k=None):
+    """Own factor for games with enough free-play rows, the global factor for the rest.
+
+    The test is leave-one-card-out inside the game (the factor for a row comes from the
+    game's other cards), which is optimistic: the cards of one video share a scene. The
+    global alternative stays leave-one-game-out. `k` shrinks the own median toward the
+    global factor by n / (n + k); None means no shrinkage.
+    """
+    sub = [x for x in rows if x["src"] == "benchmark"]
+    by = {}
+    for x in sub:
+        by.setdefault(x["game"], []).append(x)
+    own_e, glob_e, rows_n, games_n = [], [], 0, 0
+    for g, rs in sorted(by.items()):
+        if len(rs) < min_rows or len({x["card"] for x in rs}) < min_cards:
+            continue
+        games_n += 1
+        others = [y for y in sub if y["game"] != g]
+        fg = fit(others, True)
+        for x in rs:
+            rest = [y for y in rs if y["card"] != x["card"]]
+            if len(rest) < min_rows - 1:
+                continue
+            fo = statistics.median(y["ratio"] for y in rest)
+            if k is not None:
+                w = len(rest) / (len(rest) + k)
+                fo = w * fo + (1 - w) * fg
+            own_e.append(abs(x["pred"] * fo - x["act"]) / x["act"] * 100)
+            glob_e.append(abs(x["pred"] * fg - x["act"]) / x["act"] * 100)
+            rows_n += 1
+    return games_n, rows_n, sum(own_e) / len(own_e), sum(glob_e) / len(glob_e)
+
+
+def report_per_game(rows):
+    print("\nper-game factor for games with their own free-play rows (leave-one-card-out)")
+    for k in (None, 3, 8):
+        g, n, own, glob = per_game(rows, k=k)
+        print(f"  shrinkage {('none' if k is None else f'k={k}'):7s} {g} games, {n} rows: "
+              f"own {own:5.1f}%  vs global factor {glob:5.1f}%")
 
 
 if __name__ == "__main__":
