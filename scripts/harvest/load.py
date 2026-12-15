@@ -59,7 +59,10 @@ def main(apply_changes):
         # decision (override scene=benchmark), never the model's claim. A model said
         # "benchmark_loop" for six rows of a free-gameplay video, and the review page did
         # not make it obvious. Default: gameplay, which every fit leaves out.
-        scene = ("benchmark" if (dec.get("override") or {}).get("scene") == "benchmark"
+        # `assume.py scene:<game>=benchmark` is the same decision made once for a game's
+        # chart (its header says "Built-In Benchmark"), recorded in the row as `scene_decided`.
+        scene = ("benchmark" if ((dec.get("override") or {}).get("scene") == "benchmark"
+                                 or row.get("scene_decided") == "benchmark")
                  else "gameplay")
         # A 1% low is kept only for a benchmark run whose own caption or chart states it.
         # In free gameplay the only low on screen is the overlay's running figure at one
