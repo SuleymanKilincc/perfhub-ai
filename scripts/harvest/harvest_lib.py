@@ -198,6 +198,10 @@ def norm_frame_gen(s):
     return f"{m.group(1)}x" if m else None
 
 
+_ROMAN = {"ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10,
+          "xi": 11, "xii": 12, "xiii": 13, "xiv": 14, "xv": 15, "xvi": 16}
+
+
 class Catalogue:
     def __init__(self):
         from core import db_manager
@@ -215,6 +219,10 @@ class Catalogue:
             if t == s:
                 break
             s = t
+        # A roman numeral is a number: "Kingdom Come: Deliverance II" is the second game, and
+        # fuzzy matching used to hand it the first one because neither name held a digit.
+        s = re.sub(r"(?<![a-z0-9])(xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii)(?![a-z0-9])",
+                   lambda m: str(_ROMAN[m.group(1)]), s)
         return re.sub(r"[^a-z0-9]", "", s)
 
     def match(self, name, table):
