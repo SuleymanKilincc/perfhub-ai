@@ -10,9 +10,9 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 849 (585 benchmark and 76 gameplay rows fitted, 188 held out) |
-| Mean absolute error | **6.9%** fitted, **12.0%** gameplay rows of fitted games (in sample), **23.8%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.5% fitted, +9.3% held-out gameplay, +21.0% out-of-VRAM |
+| Measurements in `benchmarks` table | 900 (585 benchmark and 101 gameplay rows fitted, 214 held out) |
+| Mean absolute error | **6.9%** fitted, **9.9%** gameplay rows of fitted games (in sample), **22.9%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.5% fitted, +9.8% held-out gameplay, +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |
@@ -632,6 +632,15 @@ Open items. All are visible in the validation output; none are hidden.
    164 rows at 23.8% with **+9.3%** bias (it was +13.1%). The bias fell because the new
    rows are mostly games the engine already predicted well, not because the engine
    improved; read it as a larger sample, not as a gain.
+   Second update, 51 rows from the Hardware for Gamers video (RTX 5050 / 5060 / 5060 Ti 8 and
+   16 GB / 5070, 1080p) plus the rest of the JEGS video, every row confirmed by a person, with
+   ray tracing, frame generation and the DLSS mode (Quality) stated by the person who watched
+   the video and recorded as assumptions. Two games gained their first measured cost:
+   Call of Duty: Black Ops 6 (53.2% -> 2.5%) and Helldivers 2 (55.0% -> 3.0%). Read both
+   as in-sample: five cards at one resolution, and the CPU/GPU split is the genre prior.
+   Delta Force, Dying Light: The Beast, TLOU2 and Battlefield 6 were measured with DLSS
+   Quality, which stage 6 excludes, so they stay on derived profiles. Held-out gameplay is
+   190 rows at 22.9% and +9.8%.
    What this does *not* settle: games fitted this way predict **free play**, while
    games fitted from benchmark rows predict a **benchmark loop**, and gap 10 puts
    those 1.3x to 1.7x apart. The catalogue now mixes the two definitions. A
