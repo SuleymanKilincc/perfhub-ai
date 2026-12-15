@@ -52,6 +52,8 @@ export type Game = {
   rt_gpu_mult?: number | null;
   // Exponent on the preset's GPU multiplier; null reads the common ladder.
   preset_gpu_exp?: number | null;
+  // fps(free play) / fps(benchmark loop) for a game fitted from benchmark rows; 1 otherwise.
+  scene_factor?: number | null;
   // 0 when every benchmark row for this game is processor-limited, so the
   // graphics cost was never tested. See scripts/migrate_gpu_measured.py.
   gpu_measured?: number | null;
@@ -538,6 +540,8 @@ export function estimateFpsDetailed(
   const vramNeeded = vramDemand(vramBase, quality, resolution, renderScale, rt, pt, fgMode);
   const { mult, status, notes } = memoryPressure(vramNeeded, vram, ramGb, ramBase);
   renderedFps *= mult;
+  // See scoring_engine.py: the benchmark-loop to free-play ratio of games fitted from loops.
+  renderedFps *= Number(game.scene_factor) || 1.0;
 
   const fps = fgMode
     ? renderedFps * (asRecord<number>(bc.FG_OUTPUT_MULTIPLIER)[fgMode] ?? 1.0)

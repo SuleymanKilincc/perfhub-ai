@@ -44,7 +44,7 @@ OUT_DIR = os.path.join("frontend", "src", "engine")
 GAME_COLUMNS = [
     "id", "name", "genre", "gpu_cost", "cpu_cost", "vram_base_gb", "ram_base_gb",
     "tier_min", "tier_max", "fps_cap", "fps_low_ratio", "fps_low_measured",
-    "rt_gpu_mult", "preset_gpu_exp", "gpu_measured", "supports_rt", "supports_pt",
+    "rt_gpu_mult", "preset_gpu_exp", "scene_factor", "gpu_measured", "supports_rt", "supports_pt",
     "supports_dlss", "supports_fsr", "supports_xess",
     "competitive", "target_fps", "cover_url", "flags_verified",
 ]
@@ -134,6 +134,8 @@ def engine_stats(conn):
                                        GENRE_CPU_RATIO, _solve_cpu_gpu_ratio)
 
     games = {g["name"]: dict(g) for g in db_manager.get_all_games()}
+    for g in games.values():
+        g["scene_factor"] = 1.0       # every row scored here is a benchmark loop
     cpus = {c["name"]: c for c in db_manager.get_all_cpus()}
     gpus = {g["name"]: g for g in db_manager.get_all_gpus()}
     fitted = [dict(r) for r in conn.execute(

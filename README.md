@@ -47,7 +47,8 @@ Every figure on this page is regenerated from the recorded data by
 | Set | Rows | Mean error | Bias |
 |---|---|---|---|
 | Fitted benchmark runs | <!--v:fitted_n-->585<!--/v--> | **<!--v:fitted_err-->6.9<!--/v-->%** | <!--v:fitted_bias-->-0.5<!--/v-->% |
-| Held out: free gameplay | <!--v:gameplay_n-->190<!--/v--> | <!--v:gameplay_err-->22.9<!--/v-->% | <!--v:gameplay_bias-->+9.8<!--/v-->% |
+| Free gameplay, scene factor fitted on these rows (not held out) | <!--v:gameplay_n-->190<!--/v--> | <!--v:gameplay_err-->19.4<!--/v-->% | <!--v:gameplay_bias-->-1.2<!--/v-->% |
+| Free gameplay, leave-one-game-out (games with a benchmark fit) | <!--v:gameplay_logo_n-->173<!--/v--> | **<!--v:gameplay_logo_err-->20.4<!--/v-->%** | <!--v:gameplay_logo_bias-->-1.8<!--/v-->% |
 | Held out: card ran out of VRAM (memory-model test) | <!--v:vram_n-->12<!--/v--> | <!--v:vram_err-->21.2<!--/v-->% | <!--v:vram_bias-->+21.0<!--/v-->% |
 | Held out: optional HD texture packs (not modelled) | <!--v:texture_n-->8<!--/v--> | <!--v:texture_err-->70.9<!--/v-->% | <!--v:texture_bias-->+64.4<!--/v-->% |
 | Held out: DLSS Ray Reconstruction (not modelled) | <!--v:rr_n-->4<!--/v--> | <!--v:rr_err-->18.2<!--/v-->% | <!--v:rr_bias-->-9.2<!--/v-->% |
@@ -57,12 +58,19 @@ On the fitted set, <!--v:within10-->78<!--/v-->% of predictions land within 10% 
 
 The held-out rows are the ones the fit never sees, and they are reported
 separately because they answer a different question. Free gameplay reads
-lower than a benchmark loop — the model predicts benchmark averages, and
+lower than a benchmark loop: the model is fitted to benchmark averages, and
 measured on one graphics card, Cyberpunk 2077's built-in benchmark runs 1.7x
-faster than free play in its city at 1440p. That gap is measured but not yet
-corrected; see gap 10 in the calibration log. A positive bias means the engine
-reads faster than the measurement, and it is the direction the held-out sets
-err in.
+faster than free play in its city at 1440p. Across <!--v:gameplay_logo_n-->173<!--/v--> free-play rows of
+the games fitted from benchmarks the median ratio is far smaller, and games
+differ a lot (Red Dead Redemption 2 reads 0.70 of the benchmark, Cyberpunk
+and Black Myth: Wukong about 1.0). So the engine applies one
+**scene factor** of <!--v:scene_factor-->0.891<!--/v--> to games fitted from benchmark loops, and none to games
+fitted from free play. It was fitted on those same rows, which is why the
+first free-gameplay line is not a held-out number; the second line refits the
+factor without each game in turn, and that is the one to read. It removes the
+systematic over-estimate (the bias was about +10%) but leaves the spread between
+games, which one number cannot fix. A positive bias means the engine reads
+faster than the measurement.
 
 One configuration, shown with its error rather than chosen for it — Cyberpunk
 2077 at Ultra, native, no ray tracing, RTX 4090 with a Ryzen 7 7800X3D:
@@ -130,11 +138,11 @@ compressed; the CPU scores ranked all-core throughput and were rebuilt as a
   Intel Arc has <!--v:intel_rows-->6<!--/v--> rows on <!--v:intel_cards-->2<!--/v--> cards. There are <!--v:laptop_rows-->0<!--/v--> laptop measurements.
 - Memory is the weakest part of the model. Across <!--v:mem_pairs-->70<!--/v--> pairs of the same chip at 8 and
   16 GB, in <!--v:mem_games-->30<!--/v--> games, the measured 8 GB / 16 GB frame-rate ratio runs from
-  <!--v:mem_measured_min-->0.40<!--/v--> to <!--v:mem_measured_max-->1.02<!--/v--> and the engine's from <!--v:mem_engine_min-->0.80<!--/v--> to <!--v:mem_engine_max-->1.00<!--/v-->: it knows an 8 GB card
+  <!--v:mem_measured_min-->0.40<!--/v--> to <!--v:mem_measured_max-->1.02<!--/v--> and the engine's from <!--v:mem_engine_min-->0.79<!--/v--> to <!--v:mem_engine_max-->0.99<!--/v-->: it knows an 8 GB card
   is at risk but not which games collapse. Where a card did run out of memory
   the engine read <!--v:vram_bias-->+21.0<!--/v-->% fast.
 - Upscaling is the least-measured major feature: <!--v:upscaled_fitted_n-->16<!--/v--> benchmark rows have a DLSS or FSR
-  mode on. The <!--v:upscaled_heldout_n-->98<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+14.4<!--/v-->% fast on
+  mode on. The <!--v:upscaled_heldout_n-->98<!--/v--> held-out rows that use one read <!--v:upscaled_heldout_bias-->+5.5<!--/v-->% fast on
   average, which is why the upscaler's own cost is modelled per card.
 - Pre-2019 GPU architectures are unvalidated, and the interface says so.
 - Not modelled: MSAA, optional high-resolution texture packs, DLSS Ray

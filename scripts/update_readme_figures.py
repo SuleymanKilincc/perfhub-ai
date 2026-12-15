@@ -70,8 +70,11 @@ def compute():
     fitted_games = set()
     for r in conn.execute("SELECT * FROM benchmarks"):
         r = dict(r)
+        game = games[r["game"]]
+        if (r.get("scene") or "benchmark") != "gameplay":
+            game = dict(game, scene_factor=1.0)      # a loop is scored unscaled
         pred = se.estimate_fps(
-            cpus[r["cpu"]], gpus[r["gpu"]], games[r["game"]], r["resolution"],
+            cpus[r["cpu"]], gpus[r["gpu"]], game, r["resolution"],
             r["settings"], r["upscaling"], r["frame_gen"], r["ram_gb"],
             ray_tracing=bool(r["ray_tracing"]), path_tracing=bool(r["path_tracing"]))
         signed_err = (pred - r["fps_avg"]) / r["fps_avg"] * 100
@@ -84,6 +87,14 @@ def compute():
             fitted_games.add(r["game"])
 
     v = {}
+    # The scene factor is fitted on the held-out gameplay rows, so their plain error is no
+    # longer a held-out number. The honest one refits it without each game in turn.
+    import scene_factor_check as sfc
+    rows = sfc.rows_and_ratios()
+    e = sfc.logo(rows, True, lambda x: x["src"] == "benchmark")
+    v["gameplay_logo_n"], v["gameplay_logo_err"], v["gameplay_logo_bias"] = (
+        e[2], f"{e[0]:.1f}", signed(e[1]))
+    v["scene_factor"] = f"{next((g['scene_factor'] for g in games.values() if g.get('scene_factor')), 1.0):.3f}"
     for name, errs in groups.items():
         v[f"{name}_n"] = len(errs)
         v[f"{name}_err"] = f"{statistics.mean(abs(e) for e in errs):.1f}"
@@ -160,7 +171,8 @@ def compute():
             " AND gpu=? AND resolution=? AND settings='Ultra' AND upscaling='Native'"
             " AND ray_tracing=0 AND path_tracing=0 AND frame_gen='Kapalı'",
             (cpu_n, gpu_n, res)).fetchone()
-        pred = se.estimate_fps(cpus[cpu_n], gpus[gpu_n], games["Cyberpunk 2077"], res,
+        pred = se.estimate_fps(cpus[cpu_n], gpus[gpu_n],
+                               dict(games["Cyberpunk 2077"], scene_factor=1.0), res,
                                "Ultra", "Native", "Kapalı", row[1])
         v[f"cp_{res}_pred"] = pred
         v[f"cp_{res}_meas"] = f"{row[0]:.0f}"

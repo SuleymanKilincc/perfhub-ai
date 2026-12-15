@@ -642,6 +642,10 @@ def estimate_fps_detailed(cpu_data, gpu_data, game, resolution="1080p",
                                ray_tracing, path_tracing, fg_mode)
     mem_mult, status, notes = _memory_pressure(vram_needed, vram, ram_gb, ram_base)
     rendered_fps *= mem_mult
+    # A game whose cost was fitted from benchmark loops predicts the loop, which runs faster
+    # than free play (CALIBRATION.md, gap 10); scene_factor is the measured ratio. It is 1.0
+    # for every other game, and callers that score a benchmark row neutralise it.
+    rendered_fps *= float(game.get("scene_factor") or 1.0)
 
     # Generated frames need no CPU simulation, which is why frame generation
     # is most effective exactly when the CPU is the limit.

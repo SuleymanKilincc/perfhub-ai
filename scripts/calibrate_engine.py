@@ -16,6 +16,7 @@ is visible instead of assumed.
     python scripts/calibrate_engine.py --apply    # write it to the database
 """
 import argparse
+import statistics
 import math
 import os
 import sqlite3
@@ -59,6 +60,7 @@ PRESET_EXP_RANGE = (0.30, 1.60)
 MIN_GAMEPLAY_ROWS = 4
 MIN_GAMEPLAY_CARDS = 2
 MIN_BENCH_ROWS_FOR_OWN = 3
+SCENE_FACTOR_MIN_GAMES = 8      # fewer games than this and one game's habits are the factor
 
 
 def load():
@@ -95,6 +97,11 @@ def load():
     if missing:
         print(f"  UYARI: prior'i olmayan tur ({len(missing)}): {', '.join(missing)}")
         print("  -> migrate_game_profiles.GENRE_CPU_RATIO'ya eklenmeli\n")
+
+    # Every fit here is against benchmark loops. scene_factor (stage 7) converts a loop to
+    # free play for display, so it must not leak into the numbers it is derived from.
+    for g in games.values():
+        g["scene_factor"] = 1.0
 
     return games, cpus, gpus, rows
 
@@ -138,6 +145,44 @@ def fit_locked(rs, game, games, cpus, gpus):
             best = (e, gc)
     g["gpu_cost"], g["cpu_cost"] = best[1], round(best[1] * ratio, 4)
     return g
+
+
+def fit_scene_factor(benchmark_games, games, cpus, gpus, verbose=True):
+    """Stage 7. fps(free play) / fps(benchmark loop) for games whose cost came from loops.
+
+    Free-gameplay rows of those games, scored by the unscaled engine; the factor is the
+    median over games of each game's median ratio, so a game with forty rows does not
+    outvote one with five. Returns (factor, games, rows) or (1.0, 0, 0) when too few games
+    carry free-play rows for the number to mean anything. The leave-one-game-out error
+    printed beside it is the honest one: a factor fitted on the rows it is scored on would
+    look better by construction (scripts/scene_factor_check.py has the full comparison).
+    """
+    by_game = defaultdict(list)
+    for r in load_gameplay():
+        if (r["game"] in benchmark_games and r["cpu"] in cpus and r["gpu"] in gpus):
+            by_game[r["game"]].append((predict(r, games, cpus, gpus), r["fps_avg"]))
+    if len(by_game) < SCENE_FACTOR_MIN_GAMES:
+        if verbose:
+            print(f"    (yalnizca {len(by_game)} oyunun serbest oyun satiri var; "
+                  f"en az {SCENE_FACTOR_MIN_GAMES} gerekir, carpan 1.0)")
+        return 1.0, len(by_game), sum(len(v) for v in by_game.values())
+    med = {g: statistics.median(a / p for p, a in v) for g, v in by_game.items()}
+    factor = round(statistics.median(med.values()), 3)
+
+    def mae(f_of):
+        e = [abs(p * f_of(g) - a) / a * 100 for g, v in by_game.items() for p, a in v]
+        b = [(p * f_of(g) - a) / a * 100 for g, v in by_game.items() for p, a in v]
+        return sum(e) / len(e), sum(b) / len(b)
+
+    loo = lambda g: statistics.median(m for h, m in med.items() if h != g)
+    n = sum(len(v) for v in by_game.values())
+    if verbose:
+        b, a, l = mae(lambda g: 1.0), mae(lambda g: factor), mae(loo)
+        print(f"    carpan = {factor}   ({len(by_game)} oyun, {n} satir)")
+        print(f"      carpansiz              hata {b[0]:5.1f}%  sapma {b[1]:+5.1f}%")
+        print(f"      carpanli (ornek ici)   hata {a[0]:5.1f}%  sapma {a[1]:+5.1f}%")
+        print(f"      carpanli (oyun disi)   hata {l[0]:5.1f}%  sapma {l[1]:+5.1f}%   <- gecerli olan")
+    return factor, len(by_game), n
 
 
 def fit_from_gameplay(fitted, games, cpus, gpus, verbose=True):
@@ -647,6 +692,10 @@ def main(apply_changes):
     if not gameplay_fit:
         print("    (uygun oyun yok)")
 
+    print("\n=== ASAMA 7: sahne carpani (benchmark dongusu -> serbest oyun) ===")
+    benchmark_games = set(fitted) - set(gameplay_fit)
+    scene_factor, _, _ = fit_scene_factor(benchmark_games, games, cpus, gpus)
+
     print("\n=== SONUC ===")
     print(f"  toplam hata: {err(rows, games, cpus, gpus):5.1f}%")
     report_gpu_identifiability(rows, games, cpus, gpus)
@@ -676,6 +725,13 @@ def main(apply_changes):
         if "cost_source" not in {r[1] for r in cur.execute("PRAGMA table_info(games)")}:
             cur.execute("ALTER TABLE games ADD COLUMN cost_source TEXT")
             print("  yeni sutun: games.cost_source TEXT")
+        if "scene_factor" not in {r[1] for r in cur.execute("PRAGMA table_info(games)")}:
+            cur.execute("ALTER TABLE games ADD COLUMN scene_factor REAL")
+            print("  yeni sutun: games.scene_factor REAL")
+        cur.execute("UPDATE games SET scene_factor=NULL")
+        if scene_factor != 1.0:
+            for name in benchmark_games:
+                cur.execute("UPDATE games SET scene_factor=? WHERE name=?", (scene_factor, name))
         cur.execute("UPDATE games SET cost_source=NULL")
         for name in fitted:
             cur.execute("UPDATE games SET cost_source='benchmark' WHERE name=?", (name,))

@@ -56,7 +56,7 @@ FIELDS = ["fps", "fps_low", "fps_low_measured", "capped_fps", "rendered_fps",
 # never entering the branch they were added for, and rt_gpu_mult was the
 # fourth. Anything added here is checked by counting the cases that reach it.
 GAME_KEYS = ["name", "gpu_cost", "cpu_cost", "vram_base_gb", "ram_base_gb",
-             "fps_low_ratio", "fps_low_measured", "rt_gpu_mult", "preset_gpu_exp",
+             "fps_low_ratio", "fps_low_measured", "rt_gpu_mult", "preset_gpu_exp", "scene_factor",
              "tier_min", "tier_max", "fps_cap", "supports_rt", "supports_pt",
              "supports_dlss", "supports_fsr", "supports_xess"]
 
@@ -119,7 +119,8 @@ def build_cases(n, seed=20260824):
     # mid-range card where the GPU term decides the answer.
     mid_gpu = sorted(gpus, key=lambda g: g["power_score"])[len(gpus) * 3 // 4]
     for game in games:
-        if not (game.get("preset_gpu_exp") or game.get("rt_gpu_mult")):
+        if not (game.get("preset_gpu_exp") or game.get("rt_gpu_mult")
+                or game.get("scene_factor")):
             continue
         for settings in SETTINGS:
             for rt in (False, True):
@@ -142,6 +143,7 @@ def override_reach(cases):
                               and c["settings"] in ("Ultra", "Extreme")),
         "rt_gpu_mult": sum(1 for c in cases if c["game"].get("rt_gpu_mult")
                            and c["ray_tracing"] and not c["path_tracing"]),
+        "scene_factor": sum(1 for c in cases if c["game"].get("scene_factor")),
     }
 
 

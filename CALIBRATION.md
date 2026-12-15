@@ -11,8 +11,8 @@ context.
 |---|---|
 | Engine | Cadence 1.0 |
 | Measurements in `benchmarks` table | 900 (585 benchmark and 101 gameplay rows fitted, 214 held out) |
-| Mean absolute error | **6.9%** fitted, **9.9%** gameplay rows of fitted games (in sample), **22.9%** held-out gameplay, **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
-| Systematic bias | −0.5% fitted, +9.8% held-out gameplay, +21.0% out-of-VRAM |
+| Mean absolute error | **6.9%** fitted, **9.9%** gameplay rows of fitted games (in sample), **20.4%** free gameplay of games fitted from benchmarks (leave-one-game-out; 19.4% in sample for the scene factor), **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Systematic bias | −0.5% fitted, −1.8% free gameplay (leave-one-game-out), +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
 | Within 20% of measured | 95% (fitted rows) |
@@ -645,6 +645,27 @@ Open items. All are visible in the validation output; none are hidden.
    games fitted from benchmark rows predict a **benchmark loop**, and gap 10 puts
    those 1.3x to 1.7x apart. The catalogue now mixes the two definitions. A
    scene factor, fitted from the held-out gameplay rows, is the obvious next step.
+
+   **Stage 7: the scene factor (done).** `scripts/scene_factor_check.py` measured it before
+   anything was changed. Over 190 free-play rows in 22 games the ratio actual / predicted
+   has a median of 0.91, and the games differ widely (Red Dead Redemption 2 0.70, Hogwarts
+   Legacy 0.85, Cyberpunk 1.02, Black Myth: Wukong 1.02, Hitman 3 1.32, PUBG 1.63; the
+   between-game standard deviation is 0.22). One factor therefore removes the systematic
+   part and nothing else. Leave-one-game-out, on the games fitted from benchmark rows,
+   error goes 23.5% -> 20.4% and bias +10.6% -> -1.8%; it improves 15 of 22 games and
+   worsens 6, among them the two best-measured (Cyberpunk, Wukong), where the benchmark and
+   free play read the same. Games with no measurement (17 rows) are left alone: too few
+   rows to say anything.
+   `calibrate_engine.py` stage 7 fits it as the median over games of each game's median
+   ratio (so a game with 39 rows does not outvote one with 5), writes `games.scene_factor`
+   (0.891 on the 27 benchmark-fitted games, NULL elsewhere), and refuses to fit with fewer
+   than 8 games. Both engines multiply `rendered_fps` by it after the memory term; the
+   conformance test pins every game that carries one (1203 cases reach it). Every scorer
+   of a benchmark row (`validate_engine`, `export_engine_data`, `update_readme_figures`,
+   the calibration fits) neutralises it, so the 6.9% on the fitted set is unchanged.
+   The free-play line of the standing table is now in-sample for the factor; the
+   leave-one-game-out line is the one to quote. This closes the *systematic* half of gap
+   10, not the spread between games.
 
 **Coverage**
 

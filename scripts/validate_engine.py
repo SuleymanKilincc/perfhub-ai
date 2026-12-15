@@ -127,6 +127,10 @@ def validate(only_verified=False):
         if not (game and cpu and gpu):
             missing.append((b["game"], b["cpu"], b["gpu"]))
             continue
+        # A benchmark loop is scored by the unscaled engine; scene_factor converts a loop to
+        # free play and belongs only on rows that measured free play.
+        if (b["scene"] if "scene" in b.keys() else "benchmark") != "gameplay":
+            game = dict(game, scene_factor=1.0)
         predicted = scoring_engine.estimate_fps(
             cpu, gpu, game, b["resolution"], b["settings"], b["upscaling"],
             b["frame_gen"], b["ram_gb"],
