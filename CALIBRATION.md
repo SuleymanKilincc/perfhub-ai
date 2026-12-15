@@ -10,8 +10,8 @@ context.
 | Metric | Value |
 |---|---|
 | Engine | Cadence 1.0 |
-| Measurements in `benchmarks` table | 900 (585 benchmark and 101 gameplay rows fitted, 214 held out) |
-| Mean absolute error | **6.9%** fitted, **9.9%** gameplay rows of fitted games (in sample), **20.4%** free gameplay of games fitted from benchmarks (leave-one-game-out; 19.4% in sample for the scene factor), **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
+| Measurements in `benchmarks` table | 948 (601 benchmark and 138 gameplay rows fitted, 209 held out) |
+| Mean absolute error | **6.8%** fitted, **10.6%** gameplay rows of fitted games (in sample), **20.4%** free gameplay of games fitted from benchmarks (leave-one-game-out; 19.4% in sample for the scene factor), **70.9%** texture-pack, **18.2%** ray-reconstruction, **21.2%** out-of-VRAM |
 | Systematic bias | −0.5% fitted, −1.8% free gameplay (leave-one-game-out), +21.0% out-of-VRAM |
 | Derived profiles, leave-one-game-out | **52.3%** per game, against 6.4% for the same games fitted |
 | Within 10% of measured | 78% (fitted rows) |
@@ -656,6 +656,20 @@ Open items. All are visible in the validation output; none are hidden.
    Delta Force, Dying Light: The Beast, TLOU2 and Battlefield 6 were measured with DLSS
    Quality, which stage 6 excludes, so they stay on derived profiles. Held-out gameplay is
    190 rows at 22.9% and +9.8%.
+   Third update, 48 rows from the Hardware Unboxed 52-game video (RX 9070 XT and RTX 5070,
+   1440p and 4K, a Medium and a top preset per game, bar charts rather than overlays; test
+   rig stated on screen as a Ryzen 7 9800X3D with DDR5-6000, the RAM size taken as 32 GB
+   by the person who watched it, native, ray tracing off, frame generation off and the
+   preset names Epic = Ultra, Ultimate = Extreme as that person's reading, all recorded as
+   assumptions). The chart headers of two games say "Built-In Benchmark" (F1 25, Marvel
+   Rivals), so their 16 rows entered the benchmark fit as such: F1 25 57.0% -> 4.2% and
+   Marvel Rivals 7.8% -> 6.4% in sample, eight rows each on two cards. Four games were
+   measured as free play and now have a fitted cost from stage 6: Warframe 3.9%, Delta
+   Force 8.4%, ARK: Survival Ascended 15.0% and Hunt: Showdown 19.8%, in sample on eight
+   rows and two cards. Hunt and ARK are the poor ones: the CPU/GPU split is the genre prior
+   and two cards cannot say otherwise. One value was read wrong by the model (F1 25 1440p
+   RT, RTX 5070: 59 against 69 on the chart) and was corrected from the video before
+   loading. Derived games 137 -> 131.
    What this does *not* settle: games fitted this way predict **free play**, while
    games fitted from benchmark rows predict a **benchmark loop**, and gap 10 puts
    those 1.3x to 1.7x apart. The catalogue now mixes the two definitions. A
