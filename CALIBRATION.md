@@ -568,6 +568,21 @@ Open items. All are visible in the validation output; none are hidden.
    The pattern is real and the fix is per game: a regime harsh enough for
    Diablo IV is wrong for the games nobody measured. Left as it is; the
    interface already hedges 8 GB results and the README states the spread.
+   **Retested with 70 pairs in 30 games, and with resolution as the parameter**
+   (`scripts/memory_resolution_check.py`). By resolution the 8 GB card's share of the
+   16 GB card's frame rate is measured 0.96 / engine 0.93 at 1080p (29 pairs),
+   0.93 / 0.91 at 1440p (34) and 0.74 / 0.91 at 4K (7, all one chip, the 4060 Ti video).
+   So the engine is not too harsh at 1080p and 1440p on average (its bias there is
+   +2.3% and +0.1%); it is too gentle at 4K. Two ways to let resolution in, each chosen on
+   the other games' pairs and scored on the one left out: a working set that grows faster
+   with resolution (`RES_VRAM_FACTOR`) reads 9.9% against 10.7% today, and a penalty per
+   resolution 9.6%; at 4K 22.3% and 25.3% against 31.6%. That is about one point on the
+   pairs, and **both cost more elsewhere**: scored on every benchmark row, the 25 rows of
+   cards with 12 GB or less at 4K go from 25.4% to 26.6-28.0% (working set) or 27.1%
+   (penalty), the fitted benchmark set from 6.9% to 7.1-7.2% with the working set, and
+   removing the tight penalty at 1080p/1440p moves the 12 VRAM-limited rows from 21.2% to
+   24.8%. Nothing adopted; the engine is unchanged. The seven 4K pairs are one chip, one
+   video and seven games, which is too thin to carry a constant every game reads.
 6j. **The upscaler's cost was a flat 0.35 ms, and DLSS read far too fast on a
    mid-range card.** Found by accident, while looking at the memory pairs: the
    engine's error is -0.5% on native and DLAA benchmark rows and +8% to +21% on
