@@ -64,9 +64,14 @@ def fmt(v):
 def rows(conn, table, idcol, names_table, picks):
     out = []
     for frag in picks:
-        r = conn.execute(f"SELECT t.*, n.name FROM {table} t JOIN {names_table} n ON n.id=t.{idcol} "
-                         f"WHERE n.name LIKE ? AND n.form_factor='desktop' ORDER BY n.power_score DESC LIMIT 1",
-                         (f"%{frag}%",)).fetchone()
+        # A name that ends with the fragment first ("Ryzen 7 1700" must not become the 1700X);
+        # only when there is none, a name that merely contains it.
+        for pattern in (f"%{frag}", f"%{frag}%"):
+            r = conn.execute(f"SELECT t.*, n.name FROM {table} t JOIN {names_table} n ON n.id=t.{idcol} "
+                             f"WHERE n.name LIKE ? AND n.form_factor='desktop' ORDER BY n.power_score DESC LIMIT 1",
+                             (pattern,)).fetchone()
+            if r:
+                break
         if r:
             out.append(r)
     return out

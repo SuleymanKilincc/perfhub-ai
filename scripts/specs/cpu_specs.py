@@ -45,9 +45,9 @@ FIELDS = ["p_cores", "e_cores", "l2_cache_mb", "l3_cache_mb", "tdp_w", "max_turb
 ARCH_RULE = {
     "Zen": ("AM4", "DDR4"), "Zen+": ("AM4", "DDR4"), "Zen 2": ("AM4", "DDR4"), "Zen 3": ("AM4", "DDR4"),
     "Zen 4": ("AM5", "DDR5"), "Zen 5": ("AM5", "DDR5"),
-    "Skylake": ("LGA 1151", "DDR4"), "Kaby Lake": ("LGA 1151", "DDR4"),
+    "Skylake": ("LGA 1151", "DDR4 or DDR3L"), "Kaby Lake": ("LGA 1151", "DDR4 or DDR3L"),
     "Coffee Lake": ("LGA 1151 (300 series)", "DDR4"), "Coffee Lake Refresh": ("LGA 1151 (300 series)", "DDR4"),
-    "Broadwell": ("LGA 1150", "DDR3"),
+    "Broadwell": ("LGA 1150", "DDR3L"),
     "Comet Lake": ("LGA 1200", "DDR4"), "Rocket Lake": ("LGA 1200", "DDR4"),
     "Alder Lake": ("LGA 1700", "DDR4 or DDR5"), "Raptor Lake": ("LGA 1700", "DDR4 or DDR5"),
     "Raptor Lake Refresh": ("LGA 1700", "DDR4 or DDR5"), "Arrow Lake": ("LGA 1851", "DDR5"),
@@ -113,8 +113,11 @@ def row_record(names, r):
     rec["launch_msrp_usd"] = num(re.sub(r"^.*?\$", "", price)) if "$" in price else None
     g = first(r"^gpu \| model", r"^graphics", r"igpu", exclude=r"clock|freq|eus")
     rec["igpu"] = g if g and not re.match(r"[—–-]|n/?a|none", g, re.I) and len(g) < 40 else None
-    if rec["igpu"] is None and any(re.match(r"arc graphics", nm, re.I) for nm in names):
-        rec["igpu"] = "Arc Graphics"
+    if rec["igpu"] is None:
+        xe = cols(r"x cores")
+        n_xe = num(r[xe[0]]) if xe and xe[0] < len(r) else None
+        if n_xe:                       # the table gives the core count; the brand name is not asserted
+            rec["igpu"] = f"{n_xe:g} Xe-cores"
     if rec.get("p_cores") is not None and rec.get("e_cores") is None:
         rec["e_cores"] = 0.0          # a table without an E-core column lists no E-cores
     return rec
@@ -210,11 +213,17 @@ def main():
         max_turbo_w REAL, release_date TEXT, launch_msrp_usd REAL, igpu TEXT, vcache INTEGER,
         socket TEXT, memory_support TEXT, process TEXT,
         source TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0)""")
+    if "price_note" not in [c[1] for c in conn.execute("PRAGMA table_info(cpu_specs)")]:
+        conn.execute("ALTER TABLE cpu_specs ADD COLUMN price_note TEXT")
     arch = dict(conn.execute("SELECT id, architecture FROM cpus"))
     for cid, name, r in matched:
         conn.execute("INSERT OR REPLACE INTO cpu_specs (cpu_id, " + ", ".join(FIELDS) + ", source, verified) "
                      "VALUES (?," + ",".join("?" * len(FIELDS)) + ",?,0)",
                      (cid, *[r.get(f) for f in FIELDS], f"wikipedia:{r['page']}"))
+        conn.execute("UPDATE cpu_specs SET price_note=? WHERE cpu_id=?", (
+            "AMD launch MSRP" if name.startswith("AMD") else
+            "Intel's recommended customer price as listed by Wikipedia (a 1000-unit tray price; a boxed "
+            "retail CPU is usually somewhat higher)", cid))
         rule = socket_rule(name, arch.get(cid))
         if rule:
             conn.execute("UPDATE cpu_specs SET socket=?, memory_support=?, source=source||'; socket and memory "

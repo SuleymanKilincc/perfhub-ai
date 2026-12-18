@@ -70,6 +70,14 @@ def nums(text):
             else float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\.?\d*", text or "")]
 
 
+def plus_sum(text):
+    """'3.5 + 0.5' -> 4.0, '196.3 + 28.0' -> 224.0 (the article's pieces carry a decimal; the sum
+    is rounded to the whole number the card is sold with); None when the cell is not a sum."""
+    if not re.fullmatch(r"\s*\d+(?:\.\d+)?(?:\s*\+\s*\d+(?:\.\d+)?)+\s*", text or ""):
+        return None
+    return float(round(sum(float(x) for x in re.findall(r"\d+(?:\.\d+)?", text))))
+
+
 def mem_type(text):
     m = re.search(r"GDDR\d[X]?|HBM\d?|DDR\d", text or "", re.I)
     return m.group(0).upper() if m else None
@@ -118,7 +126,7 @@ def rows_layout(grid, flags, vendor):
     c = {
         "model": 0,
         "launch": col(r"^launch( date)?$", r"release date"),
-        "msrp": col(r"msrp.*(usd|standard)", r"launch price", r"^msrp", r"release date & price"),
+        "msrp": col(r"msrp.*(usd|standard)", r"launch price", r"release price", r"^msrp", r"release date & price"),
         "mem_size": col(r"memory \| size", r"^size"),
         "mem_type": col(r"memory \| type", r"bus type"),
         "bus": col(r"bus width", r"bus type & width"),
@@ -145,9 +153,14 @@ def rows_layout(grid, flags, vendor):
         # Older tables have no unit column; "Size" may be MB for tiny cards, so only GB-ish
         rec["memory_gb"] = ms if ms and ms <= 128 else None
         rec["memory_options"] = [x for x in nums(cell("mem_size")) if 0 < x <= 128]
+        ps = plus_sum(cell("mem_size"))
+        if ps:                                    # 3.5 + 0.5 GB is one 4 GB card
+            rec["memory_gb"], rec["memory_options"] = ps, [ps]
         bus = re.search(r"(\d+)\s*-?\s*bit", cell("bus"), re.I) or re.search(r"(\d+)\s*-?\s*bit", cell("mem_type"), re.I)
         rec["bus_width_bit"] = float(bus.group(1)) if bus else (num(cell("bus")) if c["bus"] is not None and re.fullmatch(r"\s*\d+\s*", cell("bus")) else None)
-        rec["bandwidth_gbs"] = num(cell("bw"))
+        rec["bandwidth_gbs"] = plus_sum(cell("bw")) or num(cell("bw"))
+        if plus_sum(cell("bus")):
+            rec["bus_width_bit"] = plus_sum(cell("bus"))
         l2 = num(cell("l2"))
         hdr_l2 = names[c["l2"]] if c["l2"] is not None else ""
         rec["l2_cache_mb"] = (l2 / 1024 if re.search(r"KB", hdr_l2) else l2) if l2 is not None else None
@@ -172,7 +185,10 @@ def rows_layout(grid, flags, vendor):
         rec["release_date"] = date_of(cell("launch"))
         rec["launch_msrp_usd"] = None if "OEM" in cell("msrp") else (
             num(re.sub(r"^.*?\$", "", cell("msrp"))) if "$" in cell("msrp") else
-            (num(cell("msrp")) if c["msrp"] is not None and "Release" not in names[c["msrp"]] else None))
+            (num(cell("msrp")) if c["msrp"] is not None and not re.search(r"release date", names[c["msrp"]], re.I) else None))
+        by_size = {g: v for g, v in variants(cell("msrp")).items() if g is not None}
+        if len(by_size) > 1:
+            rec["msrp_by_gb"] = by_size
         pc = re.search(r"PCIe\s*[\d.]+\s*x\d+", cell("pcie"), re.I)
         rec["pcie"] = re.sub(r"\s+", " ", pc.group(0)) if pc else None
         rec["power_connector"] = None
@@ -243,7 +259,7 @@ def type_fallback():
     seen = {}
     for grid, flags in w.tables(w.fetch("List_of_Nvidia_graphics_processing_units")):
         names, n = w.header_names(grid, flags)
-        cols = [i for i, nm in enumerate(names) if re.search(r"bus type|memory type|\| type$", nm, re.I)]
+        cols = [i for i, nm in enumerate(names) if re.search(r"bus type|memory type|dram type|\| type$", nm, re.I)]
         if not cols or not names or "model" not in names[0].lower():
             continue
         for r in grid[n:]:
@@ -329,6 +345,9 @@ def main():
                 rec["memory_gb"] = float(vram) if float(vram) in opts else None
             elif vram and rec.get("memory_gb") and rec["memory_gb"] != vram:
                 rec["memory_gb"] = None              # e.g. 3.5 + 0.5 GB: stated differently, not claimed
+            by_gb = rec.pop("msrp_by_gb", None)
+            if by_gb:                                # "$199 (4 GB) $229 (8 GB)": ours is one of them
+                rec["launch_msrp_usd"] = by_gb.get(int(vram)) if vram else None
             if not rec.get("memory_type"):
                 rec["memory_type"] = fallback.get(key_of(name))
             matched.append((gid, name, rec))
