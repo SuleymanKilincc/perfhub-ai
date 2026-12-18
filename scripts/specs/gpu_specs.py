@@ -309,6 +309,12 @@ def main():
             dated = sorted((c for c in cands if c["release_date"]), key=lambda c: c["release_date"])
             if dated:
                 tied = [c for c in dated if c["release_date"] == dated[0]["release_date"]]
+                if len(tied) > 1:
+                    # Same launch day: rows that differ only in price are the standard card and
+                    # the Founders Edition. The launch MSRP is the standard card's.
+                    same = [c for c in tied if all(c.get(f) == tied[0].get(f) for f in FIELDS if f != "launch_msrp_usd")]
+                    if len(same) == len(tied) and all(c.get("launch_msrp_usd") for c in tied):
+                        tied = [min(tied, key=lambda c: c["launch_msrp_usd"])]
                 if len(tied) == 1:
                     revised.append((name, len(cands)))
                     cands = tied
