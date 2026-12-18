@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PerfHub — Donanım (taslak)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Same tokens as frontend/src/demo/theme.css. Amber is identity (nav, focus, score ring);
+   green/orange/red appear only as verdicts. Spec values below are real rows of gpu_specs. */
+:root{--bg:#0a0a0b;--surface:#17171a;--raised:#232328;--border:#34343b;--border-strong:#45454e;--line:#1e1f23;
+--text:#f4f4f6;--text-2:#a4a4ad;--text-3:#74747d;--amber:#ffb020;--amber-dim:#8a5f12;--amber-glow:rgba(255,176,32,.16);
+--green:#3dd68c;--green-dim:rgba(61,214,140,.14);--orange:#ff8a3d;--orange-dim:rgba(255,138,61,.14);--red:#ff5c5c;--red-dim:rgba(255,92,92,.14);
+--mono:"Fira Code",ui-monospace,monospace;--sans:Inter,system-ui,sans-serif;--lift:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0));--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 var(--sans)}
+a{color:inherit;text-decoration:none}
+.top{display:flex;align-items:center;gap:28px;padding:14px 32px;border-bottom:1px solid var(--border)}
+.logo{font-weight:600;letter-spacing:.02em}.logo b{color:var(--amber)}
+.nav{display:flex;gap:4px}.nav button{background:none;border:0;color:var(--text-2);font:inherit;padding:6px 12px;border-radius:6px;cursor:pointer}
+.nav button.on{color:var(--amber);background:var(--amber-glow)}
+.tabs{margin-left:auto;display:flex;gap:6px;font-size:12px;color:var(--text-3);align-items:center}
+.tabs button{background:var(--surface);border:1px solid var(--border);color:var(--text-2);font:inherit;padding:4px 10px;border-radius:999px;cursor:pointer}
+.tabs button.on{border-color:var(--amber);color:var(--amber)}
+main{max-width:1180px;margin:0 auto;padding:28px 32px 64px}
+.view{display:none}.view.on{display:block;animation:rise .4s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-size:26px;margin:0 0 4px;font-weight:600}h2{font-size:13px;margin:0 0 12px;color:var(--text-3);font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+.sub{color:var(--text-2);margin:0 0 22px}.mono{font-family:var(--mono)}
+.card{background:var(--surface) var(--lift);border:1px solid var(--border);border-radius:12px;padding:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+.chip{border:1px solid var(--border);background:var(--surface);color:var(--text-2);padding:5px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+.chip.on{border-color:var(--amber);color:var(--amber)}
+.range{display:flex;align-items:center;gap:10px;margin-left:auto;color:var(--text-2);font-size:13px}
+.range i{display:block;width:160px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--amber) 60%,var(--raised) 60%)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.part{display:flex;flex-direction:column;gap:12px;cursor:pointer;transition:border-color .2s}.part:hover{border-color:var(--amber)}
+.part .brand{font-size:12px;color:var(--text-3)}.part .name{font-size:17px;font-weight:600}
+.ring{--v:80;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:600 16px var(--mono);
+background:conic-gradient(var(--amber) calc(var(--v)*1%),var(--raised) 0);position:relative}
+.ring::before{content:"";position:absolute;inset:5px;background:var(--surface);border-radius:50%}.ring span{position:relative}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px;color:var(--text-2)}.kv b{color:var(--text);font-weight:500;font-family:var(--mono)}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--raised);color:var(--text-2)}
+.verdict-g{background:var(--green-dim);color:var(--green)}.verdict-o{background:var(--orange-dim);color:var(--orange)}.verdict-r{background:var(--red-dim);color:var(--red)}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;margin-bottom:20px}
+.bars{display:flex;flex-direction:column;gap:14px}
+.bar .l{display:flex;justify-content:space-between;font-size:13px;color:var(--text-2);margin-bottom:5px}.bar .l b{color:var(--text);font-family:var(--mono);font-weight:500}
+.bar .t{height:6px;background:var(--raised);border-radius:3px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--amber);border-radius:3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:9px 10px;border-top:1px solid var(--line);text-align:left}
+td:first-child{color:var(--text-2)}td.v{font-family:var(--mono)}
+.review p{color:var(--text-2);max-width:68ch;margin:0 0 12px}.review p b{color:var(--text);font-weight:500}
+ul.fit{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}ul.fit li{display:flex;gap:10px;color:var(--text-2)}
+ul.fit li span{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px}
+.foot{margin-top:28px;padding-top:16px;border-top:1px solid var(--border);color:var(--text-3);font-size:12px;max-width:90ch}
+.cmp{display:grid;grid-template-columns:1fr 110px 1fr;gap:0 18px;align-items:stretch}
+.cmp .head{text-align:center;padding:18px}.cmp .head .name{font-size:20px;font-weight:600}.cmp .vs{align-self:center;color:var(--text-3);font-size:13px;text-align:center}
+.cmp .c{padding:10px 14px;font-family:var(--mono);border-top:1px solid var(--line);font-size:13.5px}
+.cmp .lab{padding:10px 0;border-top:1px solid var(--line);text-align:center;color:var(--text-3);font-size:12px;display:flex;align-items:center;justify-content:center}
+.cmp .c.win{background:var(--green-dim);color:var(--green)}.cmp .c.r{text-align:left}.cmp .c.l{text-align:right}
+.note{font-size:12px;color:var(--text-3);margin-top:10px}
+.mock{background:var(--amber-glow);border:1px dashed var(--amber-dim);color:var(--amber);padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:18px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">Perf<b>Hub</b> AI</div>
+  <div class="nav"><button>Sistem</button><button class="on">Donanım</button><button>Hakkında</button></div>
+  <div class="tabs">taslak ekranı: <button class="on" data-v="list">Liste</button><button data-v="detail">Detay</button><button data-v="compare">Karşılaştır</button></div>
+</div>
+<main>
+
+<div class="mock">Taslak. Spec değerleri veri tabanındaki gerçek satırlardan. Puanlar, karar metinleri ve fiyatlar örnektir; motor bağlanınca gerçek değerler gelir.</div>
+
+<!-- ============ LIST ============ -->
+<section class="view on" id="list">
+  <h1>Donanım</h1>
+  <p class="sub">Ekran kartları ve işlemciler: özellikler, puanlar ve kısa değerlendirmeler.</p>
+  <div class="chips">
+    <span class="chip on">Ekran kartı</span><span class="chip">İşlemci</span>
+    <span style="width:14px"></span>
+    <span class="chip on">Hepsi</span><span class="chip">NVIDIA</span><span class="chip">AMD</span><span class="chip">Intel</span>
+    <div class="range">Bütçe <i></i> <span class="mono">≤ $600</span></div>
+  </div>
+  <div class="grid">
+    <a class="card part" onclick="show('detail')"><div class="row"><div><div class="brand">NVIDIA · Blackwell</div><div class="name">GeForce RTX 5070</div></div><div class="ring" style="--v:80"><span>80</span></div></div>
+      <div class="kv"><span>Bellek</span><b>12 GB GDDR7</b><span>Çıkış fiyatı</span><b>$549</b><span>TDP</span><b>250 W</b></div>
+      <div class="row"><span class="tag verdict-g">1440p için uygun</span><span class="tag">12 GB: 4K'da sınır</span></div></a>
+    <a class="card part" onclick="show('compare')"><div class="row"><div><div class="brand">AMD · RDNA 4</div><div class="name">Radeon RX 9070 XT</div></div><div class="ring" style="--v:89"><span>89</span></div></div>
+      <div class="kv"><span>Bellek</span><b>16 GB GDDR6</b><span>Çıkış fiyatı</span><b>$599</b><span>TDP</span><b>304 W</b></div>
+      <div class="row"><span class="tag verdict-g">1440p ve 4K</span><span class="tag">RT: NVIDIA'nın gerisinde</span></div></a>
+    <a class="card part"><div class="row"><div><div class="brand">NVIDIA · Blackwell</div><div class="name">GeForce RTX 5060 Ti 16GB</div></div><div class="ring" style="--v:64"><span>64</span></div></div>
+      <div class="kv"><span>Bellek</span><b>16 GB GDDR7</b><span>Çıkış fiyatı</span><b>$429</b><span>TDP</span><b>180 W</b></div>
+      <div class="row"><span class="tag verdict-g">1080p / 1440p</span><span class="tag">128-bit veri yolu</span></div></a>
+    <a class="card part"><div class="row"><div><div class="brand">Intel · Battlemage</div><div class="name">Arc B580</div></div><div class="ring" style="--v:57"><span>57</span></div></div>
+      <div class="kv"><span>Bellek</span><b>12 GB GDDR6</b><span>Çıkış fiyatı</span><b>$249</b><span>TDP</span><b>190 W</b></div>
+      <div class="row"><span class="tag verdict-g">Bütçe 1080p</span><span class="tag verdict-o">Eski oyunlarda belirsiz</span></div></a>
+    <a class="card part"><div class="row"><div><div class="brand">AMD · RDNA 3</div><div class="name">Radeon RX 7800 XT</div></div><div class="ring" style="--v:74"><span>74</span></div></div>
+      <div class="kv"><span>Bellek</span><b>16 GB GDDR6</b><span>Çıkış fiyatı</span><b>$499</b><span>TDP</span><b>263 W</b></div>
+      <div class="row"><span class="tag verdict-g">1440p</span><span class="tag">Fiyat/performans</span></div></a>
+    <a class="card part"><div class="row"><div><div class="brand">NVIDIA · Ada</div><div class="name">GeForce RTX 4060 Ti 8GB</div></div><div class="ring" style="--v:60"><span>60</span></div></div>
+      <div class="kv"><span>Bellek</span><b>8 GB GDDR6</b><span>Çıkış fiyatı</span><b>$399</b><span>TDP</span><b>160 W</b></div>
+      <div class="row"><span class="tag verdict-o">8 GB: 1440p'de zorlanır</span></div></a>
+  </div>
+</section>
+
+<!-- ============ DETAIL ============ -->
+<section class="view" id="detail">
+  <div class="note" style="margin:0 0 14px"><a onclick="show('list')" style="cursor:pointer">← Donanım</a></div>
+  <div class="row" style="margin-bottom:22px"><div><h1>GeForce RTX 5070</h1><p class="sub" style="margin:0">NVIDIA · Blackwell · 5 Mart 2025 · çıkış fiyatı $549</p></div>
+    <div style="display:flex;gap:10px"><span class="tag">Karşılaştır</span><span class="tag verdict-g">1440p için uygun</span></div></div>
+  <div class="hero">
+    <div class="card"><h2>Puanlar</h2><div class="bars">
+      <div class="bar"><div class="l"><span>Oyun performansı · 1440p</span><b>80</b></div><div class="t"><i style="width:80%"></i></div></div>
+      <div class="bar"><div class="l"><span>Bellek yeterliliği</span><b>62</b></div><div class="t"><i style="width:62%"></i></div></div>
+      <div class="bar"><div class="l"><span>Verimlilik (performans / watt)</span><b>78</b></div><div class="t"><i style="width:78%"></i></div></div>
+      <div class="bar"><div class="l"><span>Fiyat / performans</span><b>81</b></div><div class="t"><i style="width:81%"></i></div></div>
+      <div class="bar"><div class="l"><span>Güven · ölçümlere dayanma</span><b>89</b></div><div class="t"><i style="width:89%"></i></div></div></div>
+      <p class="note">Güven puanı: bu kartın puanı kaç gerçek ölçüme ve kaç tahmine dayanıyor.</p></div>
+    <div class="card"><h2>176 oyunda</h2>
+      <div style="font:600 40px var(--mono);margin-bottom:4px">151<span style="font-size:18px;color:var(--text-3)"> / 176</span></div>
+      <p class="sub" style="margin:0 0 14px">oyun, 1440p Yüksek ayarda kendi hedef kare hızına ulaşır (7800X3D ile).</p>
+      <div class="kv"><span>1080p</span><b>…</b><span>1440p</span><b>151</b><span>4K</span><b>…</b></div>
+      <p class="note">1440p değeri motordan gerçek bir çalıştırma; 1080p ve 4K gerçek sayfada hesaplanacak.</p></div>
+  </div>
+  <div class="two">
+    <div class="card review"><h2>Değerlendirme</h2>
+      <p><b>1440p için dengeli bir seçim.</b> RTX 5070, çıkış fiyatına göre 1440p'de yüksek ayarda oyunların büyük çoğunluğunu hedef kare hızında çalıştırır; DLSS ve kare üretimi ile ağır oyunlarda da pay bırakır.</p>
+      <p><b>Asıl sınırı bellek.</b> 12 GB bugün 1440p için yeterli, ama 4K'da ve doku paketli oyunlarda sınıra yaklaşır. Birkaç yıl tutacak bir kart arıyorsan aynı fiyat bandında 16 GB sunan rakipleri de karşılaştır.</p>
+      <p><b>Kime uygun:</b> 1440p'de yüksek ayar ve ışın izleme isteyen, sessiz ve düşük güç (250 W) arayan oyuncu. <b>Kime uygun değil:</b> 4K'da ultra ayar hedefleyen.</p></div>
+    <div class="card"><h2>Ne için uygun?</h2><ul class="fit">
+      <li><span class="verdict-g">✓</span><div>Oyun, 1080p–1440p <div class="note" style="margin:0">ölçümlere dayalı</div></div></li>
+      <li><span class="verdict-o">!</span><div>Oyun, 4K <div class="note" style="margin:0">12 GB sınırı, doku paketlerinde düşer</div></div></li>
+      <li><span class="verdict-o">?</span><div>Video düzenleme / render <div class="note" style="margin:0">ölçmedik; bellek ve güç kaydına göre tahmin</div></div></li>
+      <li><span class="verdict-o">?</span><div>Yerel AI (LLM, görüntü) <div class="note" style="margin:0">ölçmedik; 12 GB orta boy modellere yeter</div></div></li></ul></div>
+  </div>
+  <div class="two">
+    <div class="card"><h2>Özellikler</h2><table>
+      <tr><td>Bellek</td><td class="v">12 GB GDDR7</td></tr><tr><td>Veri yolu</td><td class="v">192 bit</td></tr>
+      <tr><td>Bant genişliği</td><td class="v">672 GB/s</td></tr><tr><td>L2 önbellek</td><td class="v">48 MB</td></tr>
+      <tr><td>Gölgelendirici</td><td class="v">6 144 CUDA</td></tr><tr><td>RT çekirdeği</td><td class="v">48</td></tr>
+      <tr><td>Boost saati</td><td class="v">2 510 MHz</td></tr><tr><td>TDP</td><td class="v">250 W</td></tr>
+      <tr><td>Arayüz</td><td class="v">PCIe 5.0 x16</td></tr><tr><td>Güç konektörü</td><td class="v">1× 12V-2x6</td></tr></table></div>
+    <div class="card"><h2>Alternatifler</h2><table>
+      <tr><td>Daha fazla bellek</td><td class="v">RX 9070 XT · 16 GB · $599</td></tr>
+      <tr><td>Daha ucuz</td><td class="v">RX 7800 XT · 16 GB · $499</td></tr>
+      <tr><td>Bir basamak aşağı</td><td class="v">RTX 5060 Ti 16GB · $429</td></tr>
+      <tr><td>Bir basamak yukarı</td><td class="v">RTX 5070 Ti · $749</td></tr></table>
+      <p class="note">Güncel fiyat: örnek değer, USD. Kaynak ve tarih sayfada gösterilir.</p></div>
+  </div>
+  <div class="foot">PerfHub donanımı kendi test etmez. Puanlar, kendi ölçüm veri tabanımızdan ve tahmin motorumuzdan türetilir; bu metin Claude tarafından yazıldı. Özellikler: üretici sayfaları ve Wikipedia (CC BY-SA 4.0).</div>
+</section>
+
+<!-- ============ COMPARE ============ -->
+<section class="view" id="compare">
+  <div class="note" style="margin:0 0 14px"><a onclick="show('list')" style="cursor:pointer">← Donanım</a></div>
+  <h1>Karşılaştır</h1><p class="sub">Aynı kategoriden iki parça. Her satırda daha iyi olan vurgulanır.</p>
+  <div class="cmp">
+    <div class="card head"><div class="brand note">NVIDIA</div><div class="name">RTX 5070</div><div class="ring" style="--v:80;margin:12px auto 0"><span>80</span></div></div><div class="vs">karşı</div>
+    <div class="card head"><div class="brand note">AMD</div><div class="name">RX 9070 XT</div><div class="ring" style="--v:89;margin:12px auto 0"><span>89</span></div></div>
+
+    <div class="c l">80</div><div class="lab">Oyun · 1440p</div><div class="c r win">89</div>
+    <div class="c l">62</div><div class="lab">Bellek yeterliliği</div><div class="c r win">84</div>
+    <div class="c l win">78</div><div class="lab">Verimlilik</div><div class="c r">70</div>
+    <div class="c l">81</div><div class="lab">Fiyat / performans</div><div class="c r win">83</div>
+    <div class="c l">12 GB GDDR7</div><div class="lab">Bellek</div><div class="c r win">16 GB GDDR6</div>
+    <div class="c l win">672 GB/s</div><div class="lab">Bant genişliği</div><div class="c r">640 GB/s</div>
+    <div class="c l">192 bit</div><div class="lab">Veri yolu</div><div class="c r win">256 bit</div>
+    <div class="c l win">250 W</div><div class="lab">TDP</div><div class="c r">304 W</div>
+    <div class="c l win">$549</div><div class="lab">Çıkış fiyatı</div><div class="c r">$599</div>
+    <div class="c l">1× 12V-2x6</div><div class="lab">Güç konektörü</div><div class="c r">2× 8-pin</div>
+  </div>
+  <div class="card review" style="margin-top:20px"><h2>Özet</h2>
+    <p><b>Ham performans ve bellek için RX 9070 XT, düşük güç ve ışın izleme ekosistemi için RTX 5070.</b> Aradaki fark çıkışta 50 dolar. 12 GB ile 16 GB farkı, 4K'a ve gelecek oyunlara bakıyorsan belirleyici olur.</p></div>
+  <div class="foot">Puanlar örnek değerlerdir. Karşılaştırma yalnızca aynı kategoriden parçalar arasında yapılır: ekran kartı ekran kartıyla, işlemci işlemciyle.</div>
+</section>
+</main>
+<script>
+function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===id));
+document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));window.scrollTo(0,0)}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{[...c.parentNode.children].filter(x=>x.classList.contains('chip')).forEach(x=>{});c.classList.toggle('on')});
+</script>
+</body>
+</html>
